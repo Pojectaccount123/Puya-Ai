@@ -1,0 +1,4 @@
+{"model": "Qwen/Qwen3.5-0.8B-Base", "data": "native-test", "docs": 60, "bytes": 14712, "tokens": 13930, "bytes_per_token": 1.056137832017229, "bpb": 2.0729678798813658, "seconds": 119}
+{"model": "Qwen/Qwen3.5-0.8B-Base", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 11715, "bytes_per_token": 1.0561673068715323, "bpb": 2.194376228182971, "seconds": 90}
+{"model": "(ours) qwen3.5-0.8b-mayek16k-init", "data": "native-test", "docs": 60, "bytes": 14712, "tokens": 1541, "bytes_per_token": 9.54704737183647, "bpb": 1.6062483722034313, "seconds": 22}
+{"model": "(ours) qwen3.5-0.8b-mayek16k-init", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1341, "bytes_per_token": 9.22669649515287, "bpb": 1.6200795258988518, "seconds": 20}

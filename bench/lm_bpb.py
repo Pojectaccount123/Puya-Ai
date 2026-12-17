@@ -53,8 +53,8 @@ def _score_long(model, ids, window, device, dtype):
         end = min(start + window, len(ids))
         x = torch.tensor([ids[start:end]], device=device)
         with torch.autocast(device_type=device, dtype=dtype):
-            logits = model(x).logits.float()
-        lp = torch.log_softmax(logits[0, :-1], -1).gather(-1, x[0, 1:, None])[:, 0]
+            logits = model(x).logits[0, :-1].float()
+        lp = torch.log_softmax(logits, -1).gather(-1, x[0, 1:, None])[:, 0]
         first = max(prev_end, start + 1) - (start + 1)
         nll -= float(lp[first:].sum())
         n += lp[first:].numel()
@@ -65,7 +65,7 @@ def _score_long(model, ids, window, device, dtype):
 
 
 @torch.no_grad()
-def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16, batch_tokens=8192):
+def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16, batch_tokens=2048):
     """Bits-per-byte over docs; short docs are batched (right-padded, padding never scored)."""
     prefix = tok.bos_token_id if tok.bos_token_id is not None else (tok.eos_token_id or 0)
     enc = [[prefix] + tok.encode(d, add_special_tokens=False) for d in docs]
@@ -90,11 +90,13 @@ def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16
             mask[r, :len(e)] = 1
         x, mask = x.to(device), mask.to(device)
         with torch.autocast(device_type=device, dtype=dtype):
-            logits = model(input_ids=x, attention_mask=mask).logits.float()
-        lp = torch.log_softmax(logits[:, :-1], -1).gather(-1, x[:, 1:, None])[..., 0]
-        m = mask[:, 1:].float()
-        tot_nll -= float((lp * m).sum())
-        tot_tok += int(m.sum())
+            logits = model(input_ids=x, attention_mask=mask).logits
+        for r, e in enumerate(batch):  # per row: never materialize [batch, T, vocab] in float32
+            n = len(e) - 1
+            lp = torch.log_softmax(logits[r, :n].float(), -1).gather(-1, x[r, 1:n + 1, None])[:, 0]
+            tot_nll -= float(lp.sum())
+            tot_tok += n
+        del logits
         j = k
     nbytes = sum(len(d.encode("utf-8")) for d in docs)
     return tot_nll / math.log(2) / nbytes, tot_tok, nbytes

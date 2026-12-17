@@ -52,24 +52,28 @@ class LM:
 
     @torch.no_grad()
     def loglik(self, context: str, continuations: list[str]) -> list[tuple[float, int]]:
-        """Sum log-prob of each continuation given context (one batched forward)."""
+        """Sum log-prob of each continuation given context.  The context is run once; each
+        continuation reuses a copy of its cache, so memory stays at a few positions' logits."""
+        import copy
+
         ctx = self.tok.encode(context, add_special_tokens=False)
-        seqs = [ctx + self.tok.encode(c, add_special_tokens=False) for c in continuations]
-        T = max(map(len, seqs))
-        pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else 0
-        x = torch.full((len(seqs), T), pad, dtype=torch.long)
-        m = torch.zeros_like(x)
-        for i, s in enumerate(seqs):
-            x[i, :len(s)] = torch.tensor(s)
-            m[i, :len(s)] = 1
-        x, m = x.to(self.device), m.to(self.device)
+        x = torch.tensor([ctx], device=self.device)
         with torch.autocast(device_type=self.device, dtype=torch.bfloat16):
-            logits = self.model(input_ids=x, attention_mask=m).logits.float()
-        lp = torch.log_softmax(logits[:, :-1], -1).gather(-1, x[:, 1:, None])[..., 0]
-        out = []
-        for i, s in enumerate(seqs):
-            out.append((float(lp[i, len(ctx) - 1:len(s) - 1].sum()), len(s) - len(ctx)))
-        return out
+            out = self.model(input_ids=x, use_cache=True, logits_to_keep=1)
+        last = out.logits[0, -1:].float()
+        res = []
+        for c in continuations:
+            ids = self.tok.encode(c, add_special_tokens=False)
+            logits = last
+            if len(ids) > 1:
+                pkv = copy.deepcopy(out.past_key_values)
+                y = torch.tensor([ids[:-1]], device=self.device)
+                with torch.autocast(device_type=self.device, dtype=torch.bfloat16):
+                    o2 = self.model(input_ids=y, past_key_values=pkv, use_cache=True)
+                logits = torch.cat([last, o2.logits[0].float()], 0)
+            lp = torch.log_softmax(logits, -1).gather(-1, torch.tensor(ids, device=self.device)[:, None])[:, 0]
+            res.append((float(lp.sum()), len(ids)))
+        return res
 
     @torch.no_grad()
     def generate(self, prompts: list[str], max_new: int, stop: list[str], batch: int = 8) -> list[str]:
