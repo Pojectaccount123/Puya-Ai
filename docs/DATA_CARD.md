@@ -28,24 +28,25 @@ The pipeline runs these steps in order:
 | FineWeb-2 `mni_Mtei` (filtered-out split, re-cleaned) | native | ODC-By-1.0 | 2,756 | 1.62M |
 | ManipuriGPT-Corpus v1.1, Mayek part | native | **non-commercial** (inherits CC-BY-NC) | 92,838 | 7.23M |
 | ManipuriGPT-Corpus v1.0, Mayek part | native | **CC-BY-NC-4.0** | 1,817 | 0.14M |
-| MWirelabs Meitei monolingual | translit | CC-BY-SA-4.0 | 1,407,579 | 209.36M |
-| joyson117 Manipuri monolingual, sets 1-2 (new in v3) | translit | MIT | 149,043 | 131.11M |
-| HPLT 2.0 `mni_Beng` | translit | CC0-1.0 | 2,466 | 8.13M |
-| FineWeb-2 `mni_Beng` | translit | ODC-By-1.0 | 2,432 | 6.67M |
-| ManipuriGPT-Corpus v1.1, Bengali part | translit | **non-commercial** | 39,759 | 5.54M |
-| Sangraha verified `mni` | translit | CC-BY-4.0 | 877 | 3.54M |
-| MADLAD-400 `mni` clean + noisy | translit | ODC-By-1.0 | 1,026 | 5.06M |
+| MWirelabs Meitei monolingual | translit | CC-BY-SA-4.0 | 1,404,447 | 206.61M |
+| joyson117 Manipuri monolingual, sets 1-2 (new in v3) | translit | MIT | 148,596 | 124.72M |
+| joyson117 PIB/PMI releases, Manipuri side only (new in v3, §1.2) | translit | MIT | 284,975 | 35.35M |
+| HPLT 2.0 `mni_Beng` | translit | CC0-1.0 | 2,465 | 8.03M |
+| FineWeb-2 `mni_Beng` | translit | ODC-By-1.0 | 2,425 | 6.59M |
+| ManipuriGPT-Corpus v1.1, Bengali part | translit | **non-commercial** | 39,718 | 5.46M |
+| MADLAD-400 `mni` clean + noisy | translit | ODC-By-1.0 | 1,026 | 5.01M |
+| Sangraha verified `mni` | translit | CC-BY-4.0 | 877 | 3.50M |
 | BPCC en↔mni_Mtei, human translations (§1.2) | parallel | CC-BY-4.0 / CC0 | 7,182 | 9.94M Mayek |
 
 Totals: native 14.09M train characters, of which about 6.7M are commercially usable;
-transliterated 369.4M train characters; parallel 9.94M Mayek characters (114,898 sentence pairs).
+transliterated 395.3M train characters; parallel 9.94M Mayek characters (114,898 sentence pairs).
 Full per-source counts are in `results/corpus_v3_stats.json`.
 
 Changes from v2:
 
 * Transliterator v3 (§1.1), validated against gold FLORES+ transliterations.
 * joyson117 sets 1-2 (news text, Bengali script): 416K documents, of which 149K survive cross-corpus
-  line deduplication and the length filter, adding 131M characters. Set 3 is not used; its card
+  line deduplication and the length filter, adding 125M characters. Set 3 is not used; its card
   says it was converted from legacy glyph fonts and is of low quality.
 * BPCC human parallel data as a separate `parallel` category.
 * Decontamination now also covers gold FLORES+ `mni_Mtei`.

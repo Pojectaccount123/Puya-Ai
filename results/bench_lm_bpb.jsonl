@@ -6,3 +6,19 @@
 {"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v2)", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1238, "bytes_per_token": 9.994345718901455, "bpb": 1.501612828009495, "seconds": 11}
 {"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v3)", "data": "native-test", "docs": 60, "bytes": 14712, "tokens": 1474, "bytes_per_token": 9.98100407055631, "bpb": 1.544751325777083, "seconds": 19}
 {"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v3)", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1195, "bytes_per_token": 10.35397489539749, "bpb": 1.456369380819673, "seconds": 12}
+{"model": "(ours) mayek-tinylm-27m", "data": "native-test", "docs": 60, "bytes": 14712, "tokens": 1474, "bytes_per_token": 9.98100407055631, "bpb": 0.5855786448488117, "seconds": 0}
+{"model": "(ours) mayek-tinylm-27m", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1195, "bytes_per_token": 10.35397489539749, "bpb": 0.8253368055747735, "seconds": 0}
+{"model": "(ours) mayek-tinylm-27m", "data": "native-test", "docs": 577, "bytes": 236705, "tokens": 22808, "bytes_per_token": 10.378156787092248, "bpb": 0.5741798812214107, "seconds": 4}
+{"model": "(ours) mayek-tinylm-27m", "data": "smol", "docs": 863, "bytes": 190010, "tokens": 18468, "bytes_per_token": 10.288607320771064, "bpb": 0.8221895395122953, "seconds": 2}
+{"model": "(ours) mayek-tinylm-27m", "data": "flores-devtest", "docs": 1012, "bytes": 354513, "tokens": 33696, "bytes_per_token": 10.520922364672364, "bpb": 0.8011707727902471, "seconds": 4}
+{"model": "(ours) mayek-tinylm-27m", "data": "in22-gen", "docs": 1024, "bytes": 407329, "tokens": 41757, "bytes_per_token": 9.754747706971287, "bpb": 0.7690836042200341, "seconds": 6}
+{"model": "(ours) mayek-tinylm-27m", "data": "in22-conv", "docs": 1503, "bytes": 204854, "tokens": 21040, "bytes_per_token": 9.736406844106464, "bpb": 0.8379459321103766, "seconds": 2}
+{"model": "(ours) mayek-tinylm-27m", "data": "bpcc-test", "docs": 558, "bytes": 126078, "tokens": 12896, "bytes_per_token": 9.776519851116625, "bpb": 0.6445953467215826, "seconds": 2}
+{"model": "(ours) mayek-tinylm-27m", "data": "flores-devtest", "docs": 200, "bytes": 67180, "tokens": 6415, "bytes_per_token": 10.47233047544817, "bpb": 0.8097298526252994, "seconds": 1}
+{"model": "(ours) mayek-tinylm-27m", "data": "in22-gen", "docs": 200, "bytes": 81203, "tokens": 8263, "bytes_per_token": 9.827302432530558, "bpb": 0.7675508968116967, "seconds": 1}
+{"model": "(ours) mayek-tinylm-27m", "data": "in22-conv", "docs": 200, "bytes": 26810, "tokens": 2694, "bytes_per_token": 9.951744617668894, "bpb": 0.8157890834479447, "seconds": 4}
+{"model": "(ours) mayek-tinylm-27m", "data": "bpcc-test", "docs": 200, "bytes": 46235, "tokens": 4853, "bytes_per_token": 9.527096641252834, "bpb": 0.6500632096526602, "seconds": 1}
+{"model": "Qwen/Qwen3.5-0.8B-Base", "data": "flores-devtest", "docs": 200, "bytes": 67180, "tokens": 63713, "bytes_per_token": 1.0544158962849026, "bpb": 1.977322972690873, "seconds": 131}
+{"model": "Qwen/Qwen3.5-0.8B-Base", "data": "in22-gen", "docs": 200, "bytes": 81203, "tokens": 76761, "bytes_per_token": 1.057867927723714, "bpb": 1.921186479732349, "seconds": 165}
+{"model": "Qwen/Qwen3.5-0.8B-Base", "data": "in22-conv", "docs": 200, "bytes": 26810, "tokens": 25367, "bytes_per_token": 1.0568849292387748, "bpb": 2.4210132347972104, "seconds": 56}
+{"model": "Qwen/Qwen3.5-0.8B-Base", "data": "bpcc-test", "docs": 200, "bytes": 46235, "tokens": 43748, "bytes_per_token": 1.0568483130657402, "bpb": 2.191770696379571, "seconds": 86}

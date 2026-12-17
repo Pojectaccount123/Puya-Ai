@@ -40,6 +40,11 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
   1.08 bits/byte and SMOL 1.52. Mixing in transliterated text brings these to 0.72 and 0.92.
   Native data is therefore capped at about 4 epochs, and transliterated text fills the budget.
   Details: `trackb/`, [`results/trackb_ablations.md`](results/trackb_ablations.md).
+* **A 27M-parameter model trained here on CPU already models Mayek far better than Qwen3.5‑0.8B.**
+  Mayek TinyLM (d=384, 8 layers, 50M tokens on corpus v3) reaches 0.80 bits/byte on gold FLORES+,
+  0.77 on IN22‑Gen and 0.82 on SMOL, against 1.92–2.42 for Qwen3.5‑0.8B‑Base on the same text. It
+  loads as a standard `Qwen3ForCausalLM` and serves as the data scorer and the baseline the large
+  model must beat. Details: [`results/tinylm_final.md`](results/tinylm_final.md).
 * **MayekBench v0** uses FLORES+ `mni_Mtei` (gold), SMOL (gold), IN22‑Gen and IN22‑Conv (gold),
   the BPCC held-out pairs, SIB‑200 (gold where FLORES+ covers it), XorQA‑In and GSM8K translated
   with IndicTrans2 (1,142 problems). The training data has no 8‑gram overlap with any of them
@@ -52,7 +57,7 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
 |---|---|---|
 | corpus (clean, repair, transliterate, dedup, decontaminate, split) | CPU | `data_pipeline/build_corpus.py` |
 | tokenizer extension + fertility | CPU | `tokenizer/extend.py`, `tokenizer/fertility.py` |
-| small from‑scratch models and ablations | CPU | `trackb/` (`run_ablations.sh`) |
+| small from‑scratch models and ablations, final TinyLM, export to `transformers` | CPU | `trackb/` (`run_ablations.sh`, `run_final.sh`, `export_hf.py`) |
 | extended‑embedding model init | CPU | `training/extend_model.py` |
 | pre‑tokenized CPT mixture (+ English/math replay) | CPU | `training/pretokenize.py` |
 | parallel data (BPCC, decontaminated) | CPU | `data_pipeline/build_parallel.py` |
@@ -72,7 +77,7 @@ Every GPU script has been run end to end on CPU with a tiny model of the same ar
 | `mayek/` | Unicode utilities, normalization, script purity, Bengali→Mayek transliterator |
 | `data_pipeline/` | download, cleaning, deduplication, decontamination, tagged corpus build |
 | `tokenizer/` | fertility measurement, Mayek vocabulary extension, embedding initialization |
-| `trackb/` | small from‑scratch Mayek language models (CPU‑trainable) for ablations |
+| `trackb/` | small from‑scratch Mayek language models (CPU‑trainable): ablations, the final TinyLM, export to a standard Qwen3 model |
 | `bench/` | MayekBench: script, language modelling, comprehension, math, perturbation tests |
 | `training/` | GPU stages: continued pretraining, SFT, GRPO with verifiers |
 | `notebooks/` | one‑click Colab notebooks for the GPU stages |
