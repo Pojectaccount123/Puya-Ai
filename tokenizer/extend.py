@@ -136,6 +136,11 @@ def build_extended(base_name: str, merges, n_keep: int, out_dir: str, pad_to: in
         vocab[t] = next_id
         new_tokens.append((t, next_id, a, b))
         next_id += 1
+    # The Rust AddedVocabulary assigns ids to added tokens that are absent from the model vocab
+    # starting at len(model vocab); after extension that would move every special token (and collide
+    # with the new ids).  Pin them by also listing them in the model vocab at their original ids.
+    for t in state.get("added_tokens", []):
+        vocab.setdefault(t["content"], t["id"])
     state["model"]["vocab"] = vocab
     state["model"]["merges"] = base_merges
     from tokenizers import Tokenizer
@@ -168,6 +173,15 @@ def build_extended(base_name: str, merges, n_keep: int, out_dir: str, pad_to: in
     return out_dir, meta
 
 
+VERIFY_SAMPLES = [
+    "The quick brown fox jumps over the lazy dog. 3.14159 = pi",
+    "def f(x):\n    return x ** 2  # square",
+    "भारत एक विशाल देश है। মণিপুর ভারতের একটি রাজ্য।",
+    "机器学习是人工智能的一个分支。",
+    "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nHi!<|im_end|><|endoftext|>",
+]
+
+
 def verify(base_name: str, ext_dir: str, samples: list[str]) -> dict:
     """Non-Mayek text must tokenize identically; Mayek must round-trip."""
     from transformers import AutoTokenizer
@@ -175,7 +189,9 @@ def verify(base_name: str, ext_dir: str, samples: list[str]) -> dict:
     b = AutoTokenizer.from_pretrained(base_name)
     e = AutoTokenizer.from_pretrained(ext_dir)
     same = sum(1 for s in samples if b.encode(s, add_special_tokens=False) == e.encode(s, add_special_tokens=False))
-    return {"non_mayek_identical": same, "n": len(samples)}
+    specials = [t for t in b.get_added_vocab()]
+    moved = [t for t in specials if b.convert_tokens_to_ids(t) != e.convert_tokens_to_ids(t)]
+    return {"non_mayek_identical": same, "n": len(samples), "special_tokens": len(specials), "special_ids_moved": moved}
 
 
 def main():
@@ -186,20 +202,28 @@ def main():
     ap.add_argument("--n-new", type=int, default=32000)
     ap.add_argument("--keep", type=int, nargs="*", default=[8000, 16000, 24000, 32000])
     ap.add_argument("--out", default="/home/user/mm_data/tokenizers")
+    ap.add_argument("--merges", default=None, help="reuse a saved <tag>-mayek-merges.json instead of learning")
     args = ap.parse_args()
     from transformers import AutoTokenizer
 
-    base = AutoTokenizer.from_pretrained(args.base)
-    words = word_counts(iter_corpus_text(args.corpus, args.max_chars))
-    print(f"word types {len(words)}, tokens {sum(words.values())}", flush=True)
-    merges, _ = learn_merges(base, words, args.n_new)
-    print(f"learned {len(merges)} merges", flush=True)
     tag = args.base.split("/")[-1]
     os.makedirs(args.out, exist_ok=True)
-    json.dump(merges, open(os.path.join(args.out, f"{tag}-mayek-merges.json"), "w"))
+    if args.merges:  # rebuild from previously learned merges
+        merges = [tuple(m) for m in json.load(open(args.merges))]
+    else:
+        base = AutoTokenizer.from_pretrained(args.base)
+        words = word_counts(iter_corpus_text(args.corpus, args.max_chars))
+        print(f"word types {len(words)}, tokens {sum(words.values())}", flush=True)
+        merges, _ = learn_merges(base, words, args.n_new)
+        print(f"learned {len(merges)} merges", flush=True)
+        json.dump(merges, open(os.path.join(args.out, f"{tag}-mayek-merges.json"), "w"))
     for k in args.keep:
         d, meta = build_extended(args.base, merges, k, os.path.join(args.out, f"{tag}-mayek{k // 1000}k"))
         print(d, {kk: v for kk, v in meta.items() if kk != "decomposition"}, flush=True)
+        v = verify(args.base, d, VERIFY_SAMPLES)
+        print("  verify:", v, flush=True)
+        if v["special_ids_moved"] or v["non_mayek_identical"] != v["n"]:
+            raise SystemExit(f"extended tokenizer {d} failed verification")
 
 
 if __name__ == "__main__":
