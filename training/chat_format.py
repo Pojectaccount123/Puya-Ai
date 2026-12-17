@@ -7,7 +7,7 @@ block (exactly what Qwen3.5's own template emits with thinking disabled).
 from __future__ import annotations
 
 IM_START, IM_END = "<|im_start|>", "<|im_end|>"
-SYSTEM_MNI = "ꯅꯍꯥꯛ ꯃꯤꯇꯩꯂꯣꯟꯗꯥ ꯄꯥꯎꯈꯨꯝ ꯄꯤꯕꯥ ꯃꯇꯦꯡ ꯄꯥꯡꯕꯥ ꯑꯃꯅꯤ꯫"  # "You are an assistant that answers in Meiteilon."
+SYSTEM_MNI = "ꯅꯍꯥꯛ ꯃꯤꯇꯩꯂꯣꯟꯗ ꯄꯥꯎꯈꯨꯝ ꯄꯤꯕ ꯃꯇꯦꯡ ꯄꯥꯡꯕ ꯑꯃꯅꯤ꯫"  # "You are an assistant that answers in Meiteilon."
 
 
 def render_prompt(messages: list[dict], think: bool = True, system: str | None = None) -> str:

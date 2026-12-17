@@ -30,7 +30,7 @@ from training.chat_format import render_completion, render_prompt  # noqa: E402
 
 MM = os.environ.get("MM_DATA", "/home/user/mm_data")
 OUT = os.path.join(MM, "math")
-BOXED_INSTR = "ꯑꯔꯣꯏꯕꯥ ꯄꯥꯎꯈꯨꯝ \\boxed{} ꯃꯅꯨꯡꯗꯥ ꯏꯕꯤꯌꯨ꯫"  # "Write the final answer inside \boxed{}."
+BOXED_INSTR = "ꯑꯔꯣꯏꯕ ꯄꯥꯎꯈꯨꯝ \\boxed{} ꯃꯅꯨꯡꯗ ꯏꯕꯤꯌꯨ꯫"  # "Write the final answer inside \boxed{}." (professional spelling, as BPCC / IndicTrans2)
 
 
 def load_gsm8k(split):
