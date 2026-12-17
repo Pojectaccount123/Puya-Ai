@@ -28,7 +28,8 @@ def test_translation_checks():
     assert numbers_preserved(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯑꯦꯞꯔꯤꯂꯗꯥ ꯀ꯭ꯂꯤꯞ ꯴꯸ ꯌꯣꯜꯂꯝꯃꯤ꯫")
     assert not numbers_preserved(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯀ꯭ꯂꯤꯞ ꯌꯣꯜꯂꯝꯃꯤ꯫")
     assert not check(src, "Natalia sold 48 clips.")  # not Mayek
-    assert check(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯑꯦꯞꯔꯤꯂꯗꯥ ꯀ꯭ꯂꯤꯞ 48 ꯌꯣꯜꯂꯝꯃꯤ꯫")
+    assert check(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅ ꯑꯦꯞꯔꯤꯂꯗ ꯀ꯭ꯂꯤꯞ 48 ꯌꯣꯜꯂꯝꯃꯤ ꯑꯃꯁꯨꯡ ꯃꯦꯗ ꯃꯗꯨꯒꯤ ꯃꯈꯥꯏ ꯌꯣꯜꯂꯝꯃꯤ꯫")
+    assert not check(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅ ꯑꯦꯞꯔꯤꯂꯗ ꯀ꯭ꯂꯤꯞ 48 ꯌꯣꯜꯂꯝꯃꯤ꯫")  # "half as many in May" dropped
 
 
 def test_numbers_preserved_by_value_and_words():
@@ -44,3 +45,14 @@ def test_numbers_preserved_by_value_and_words():
     assert not numbers_preserved("4 times", "ꯃꯔꯤ ꯍꯦꯟꯅ", words=False)
     assert not numbers_preserved("only 4/5 bloomed", "ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯃꯉꯥ")  # fractions need digits
     assert numbers_preserved("only 4/5 bloomed", "4/5")
+
+
+def test_quantity_words_preserved():
+    from data_pipeline.translate_llm import quantity_words_preserved as q
+
+    assert q("half as many male lions", "ꯅꯨꯄꯥ ꯁꯥꯃꯨꯒꯤ ꯃꯈꯥꯏ")
+    assert not q("half as many male lions", "ꯅꯨꯄꯥ ꯁꯥꯃꯨꯒꯤ ꯁꯔꯨꯛ ꯑꯍꯨꯝ ꯊꯣꯛꯄꯒꯤ ꯑꯃ")  # half -> a third
+    assert not q("Zack's locker is half as big", "ꯖꯦꯛꯀꯤ ꯂꯣꯀꯔ ꯑꯁꯤ ꯃꯥꯟꯅꯅ ꯆꯥꯎꯏ")  # half dropped
+    assert q("3 quarters of the novels", "ꯅꯣꯕꯦꯜꯒꯤ ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯑꯍꯨꯝ")
+    assert not q("2 of the 3 shirts", "ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯑꯅꯤ")  # fraction not in the source
+    assert q("40 percent of them", "ꯁꯔꯨꯛ ꯇꯔꯥ ꯊꯣꯛꯄꯒꯤ ꯃꯔꯤ")

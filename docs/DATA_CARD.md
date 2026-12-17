@@ -209,7 +209,7 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 | BPCC en↔mni_Mtei held-out | 558 pairs | human translation | CC-BY-4.0 / CC0 |
 | IN22-Gen en↔mni_Mtei | 1,008 of 1,024 | **gold**: expert translation written in Mayek (13 domains) | CC-BY-4.0 (gated) |
 | IN22-Conv en↔mni_Mtei | 1,502 of 1,503 | **gold**: expert translation of conversations (16 domains) written in Mayek | CC-BY-4.0 (gated) |
-| GSM8K-mni test | 1,179 of 1,319 | machine-translated with IndicTrans2 1B (fp32, beam 4), sentence by sentence; a problem is kept only if every number survives (by value; 2–10 may be Manipuri number words, fraction parts must stay digits). The 140 dropped problems lost a number in translation; they are about as long as the rest (48 vs 46 English words) but hold more numbers (5.0 vs 3.5), so the kept set leans slightly towards problems with fewer quantities. Needs human spot checks | MIT |
+| GSM8K-mni test | 1,142 of 1,319 | machine-translated with IndicTrans2 1B (fp32, beam 4), sentence by sentence. A problem is kept only if every number survives (by value; 2–10 may be Manipuri number words, fraction parts must stay digits) and its quantity words survive (half, twice, triple, quarter, third; IndicTrans2 sometimes drops "half" or turns it into a third), see `data_pipeline/translate_llm.py`. The 177 dropped problems are about as long as the rest (48 vs 46 English words) but hold more numbers (4.4 vs 3.5), so the kept set leans slightly towards problems with fewer quantities. Needs human spot checks | MIT |
 
 Every FLORES and SIB row also keeps the silver transliteration (`mni_mtei_silver`).
 

@@ -8,6 +8,8 @@ Results are cached (JSONL keyed by a hash of model+text), so interrupted jobs re
 Quality controls applied to every translation:
   * every number in the source must appear in the output (by value, ASCII or Mayek digits; 2..10
     may be spelled as Manipuri number words)
+  * quantity words survive: half / twice / triple / quarter / third need their Mayek stems, and a
+    Mayek fraction ("ꯁꯔꯨꯛ ꯑꯍꯨꯝ ꯊꯣꯛꯄ...") needs that fraction in the source
   * the output must be mostly Meetei Mayek letters (purity >= 0.8)
   * LaTeX / \\boxed{} spans are preserved verbatim
 
@@ -86,11 +88,40 @@ def numbers_preserved(src: str, out: str, words: bool = True) -> bool:
     return True
 
 
+# English quantity words and the Mayek stems that must appear for them (checked against BPCC usage).
+# IndicTrans2 sometimes drops them ("half as many" -> "as many") or turns "half" into a third.
+QUANTITY_WORDS = {
+    r"half|halves|halved": ["ꯈꯥꯏ", "ꯍꯥꯐ", "ꯁꯔꯨꯛ ꯑꯅꯤ ꯊꯣꯛꯄ"],
+    r"twice|double|doubled|doubles": ["ꯑꯅꯤ", "ꯗꯕꯜ"],
+    r"triple|tripled|triples|thrice": ["ꯑꯍꯨꯝ", "ꯇ꯭ꯔꯤꯄꯜ"],
+    r"quarter|quarters": ["ꯃꯔꯤ", "ꯀ꯭ꯋꯥꯔꯇꯔ", "ꯀ꯭ꯋꯥꯇꯔ"],
+    r"third|thirds": ["ꯑꯍꯨꯝ"],
+}
+# a Mayek fraction "ꯁꯔꯨꯛ <n> ꯊꯣꯛꯄ..." ("<n> parts") needs a fraction with that denominator in the source
+_FRACTION_MNI = re.compile("ꯁꯔꯨꯛ (ꯑꯅꯤ|ꯑꯍꯨꯝ|ꯃꯔꯤ|ꯃꯉꯥ|ꯇꯔꯨꯛ|ꯇꯔꯦꯠ|ꯅꯤꯄꯥꯟ|ꯃꯥꯄꯟ|ꯇꯔꯥ|[0-9\uabf0-\uabf9]+) ꯊꯣꯛꯄ")
+_DENOM_EN = {"ꯑꯅꯤ": r"half|halves|halved|/ ?2\b", "ꯑꯍꯨꯝ": r"thirds?\b|/ ?3\b", "ꯃꯔꯤ": r"quarters?|fourths?|/ ?4\b",
+             "ꯃꯉꯥ": r"fifths?|/ ?5\b", "ꯇꯔꯨꯛ": r"sixths?|/ ?6\b", "ꯇꯔꯦꯠ": r"sevenths?|/ ?7\b",
+             "ꯅꯤꯄꯥꯟ": r"eighths?|/ ?8\b", "ꯃꯥꯄꯟ": r"ninths?|/ ?9\b", "ꯇꯔꯥ": r"tenths?|/ ?10\b"}
+
+
+def quantity_words_preserved(src: str, out: str) -> bool:
+    low = src.lower()
+    for pat, stems in QUANTITY_WORDS.items():
+        if re.search(rf"\b(?:{pat})\b", low) and not any(st in out for st in stems):
+            return False
+    for m in _FRACTION_MNI.finditer(out):
+        d = m.group(1)
+        pat = _DENOM_EN.get(d, rf"/ ?{to_ascii_digits(d)}\b")
+        if not re.search(pat, low) and "%" not in low and "percent" not in low:
+            return False
+    return True
+
+
 def check(src: str, out: str, min_purity: float = 0.8) -> bool:
     if not out:
         return False
     body = re.sub(r"\$[^$]*\$|\\\w+\{[^}]*\}", " ", out)
-    return mayek_purity(body) >= min_purity and numbers_preserved(src, out)
+    return mayek_purity(body) >= min_purity and numbers_preserved(src, out) and quantity_words_preserved(src, out)
 
 
 class Translator:
