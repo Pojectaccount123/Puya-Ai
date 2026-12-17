@@ -7,8 +7,10 @@ Sources (all openly downloadable):
   SMOL smolsent en<->mni-Mtei (google/smol, CC-BY-4.0): 863 pairs written natively in Mayek (gold)
 
 The Manipuri side is published in Bengali script; it is converted with the same repair +
-transliteration pipeline as the corpus, so these are *silver* Mayek references.  (When the gated
-FLORES+ mni_Mtei becomes accessible, bench/translit_cer.py measures how silver they are.)
+transliteration pipeline as the corpus (*silver* Mayek, field `mni_mtei_silver`).  When the gated
+openlanguagedata/flores_plus is downloaded, FLORES and SIB-200 (whose sentences are FLORES
+sentences) get **gold** human Meetei Mayek in `mni_mtei`, matched by the English sentence:
+devtest is a manual transliteration of mni_Beng, dev an independent translation (IndicTrans2 team).
 
 Also writes plain-text copies to $MM_DATA/eval_sets/ so corpus building decontaminates against them.
 
@@ -62,20 +64,41 @@ def write_jsonl(name, rows):
     print(name, len(rows))
 
 
+def flores_plus_gold():
+    """English sentence -> gold mni_Mtei from FLORES+ (dev + devtest), if downloaded."""
+    root = os.path.join(MM, "raw", "openlanguagedata__flores_plus")
+    gold = {}
+    for split in ("dev", "devtest"):
+        pe, pm = (os.path.join(root, split, f"{l}.jsonl") for l in ("eng_Latn", "mni_Mtei"))
+        if not (os.path.exists(pe) and os.path.exists(pm)):
+            continue
+        en = {r["id"]: r["text"] for r in map(json.loads, open(pe, encoding="utf-8"))}
+        mt = {r["id"]: r["text"] for r in map(json.loads, open(pm, encoding="utf-8"))}
+        for k, e in en.items():
+            if k in mt:
+                gold[" ".join(e.split())] = mt[k]
+    return gold
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(EVS, exist_ok=True)
     conv = make_converter()
+    gold = flores_plus_gold()
+    print("FLORES+ gold sentences:", len(gold))
     plain = {}
 
     # FLORES (the xx->en file has the Manipuri side as source, en as target)
     for split, fn in (("dev", "flores_mni_en_dev.json"), ("devtest", "flores_mni_en_test.json")):
         rows = []
         for i, e in enumerate(_examples(os.path.join(RAW, fn))):
+            silver = conv(e["source"])
+            g = gold.get(" ".join(e["target"].split()))
             rows.append({"id": f"flores-{split}-{i}", "en": e["target"], "mni_beng": e["source"],
-                         "mni_mtei": conv(e["source"])})
+                         "mni_mtei": g or silver, "mni_mtei_silver": silver, "gold": g is not None})
         write_jsonl(f"flores_{split}", rows)
-        plain[f"flores_{split}"] = [r["mni_mtei"] for r in rows]
+        print(f"  flores_{split}: {sum(r['gold'] for r in rows)}/{len(rows)} gold")
+        plain[f"flores_{split}"] = [r["mni_mtei"] for r in rows] + [r["mni_mtei_silver"] for r in rows]
 
     # SIB-200 (FLORES sentences with topic labels)
     for split in ("train", "dev", "test"):
@@ -83,10 +106,16 @@ def main():
             with open(os.path.join(RAW, "data", lang, f"{split}.tsv"), encoding="utf-8") as f:
                 return {r["index_id"]: r for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)}
         mni, eng = read("mni_Beng"), read("eng_Latn")
-        rows = [{"id": f"sib-{split}-{k}", "category": r["category"], "en": eng.get(k, {}).get("text", ""),
-                 "mni_beng": r["text"].strip(), "mni_mtei": conv(r["text"].strip())} for k, r in mni.items()]
+        rows = []
+        for k, r in mni.items():
+            en = eng.get(k, {}).get("text", "")
+            silver = conv(r["text"].strip())
+            g = gold.get(" ".join(en.split()))
+            rows.append({"id": f"sib-{split}-{k}", "category": r["category"], "en": en, "mni_beng": r["text"].strip(),
+                         "mni_mtei": g or silver, "mni_mtei_silver": silver, "gold": g is not None})
         write_jsonl(f"sib200_{split}", rows)
-        plain[f"sib200_{split}"] = [r["mni_mtei"] for r in rows]
+        print(f"  sib200_{split}: {sum(r['gold'] for r in rows)}/{len(rows)} gold")
+        plain[f"sib200_{split}"] = [r["mni_mtei"] for r in rows] + [r["mni_mtei_silver"] for r in rows]
 
     # XorQA-In: Manipuri question, English passage, answer in English and (translated) Manipuri
     for split, fn in (("dev", "xorqa_mni_dev.json"), ("test", "xorqa_mni_test.json")):

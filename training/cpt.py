@@ -32,7 +32,9 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 from torch.utils.data import Dataset, IterableDataset, get_worker_info
 
-DEFAULT_MIX = "native=0.20,translit=0.48,bridge=0.02,replay-en=0.20,replay-math=0.10"
+# native Mayek is ~3.7M tokens: 0.10 of a 200M-token run is ~5 epochs (the Track B scarcity ablation shows heavy
+# repetition collapses held-out quality); BPCC en<->mni parallel documents carry another ~5M Mayek tokens
+DEFAULT_MIX = "native=0.10,translit=0.46,parallel=0.12,bridge=0.02,replay-en=0.20,replay-math=0.10"
 
 
 def parse_mix(s: str) -> dict[str, float]:

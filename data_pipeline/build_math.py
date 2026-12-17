@@ -14,6 +14,7 @@ Usage:
   python -m data_pipeline.build_math --model google/gemma-4-31B-it \
       --base-url https://router.huggingface.co/v1 --splits test --limit 50      # pilot
   python -m data_pipeline.build_math --model <served-model> --base-url http://localhost:8000/v1
+  it2env/bin/python -m data_pipeline.build_math --backend it2 --model ai4bharat/indictrans2-en-indic-1B --splits test
 """
 from __future__ import annotations
 
@@ -24,7 +25,6 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from data_pipeline.translate_llm import Translator, flores_few_shot  # noqa: E402
 from mayek.script import to_mayek_digits  # noqa: E402
 from training.chat_format import render_completion, render_prompt  # noqa: E402
 
@@ -57,16 +57,27 @@ def write(name, rows):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", choices=["llm", "it2"], default="llm",
+                    help="llm: OpenAI-compatible chat model (--base-url); it2: IndicTrans2 (data_pipeline/translate_it2.py)")
     ap.add_argument("--model", required=True)
-    ap.add_argument("--base-url", required=True)
+    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--offset", type=int, default=0, help="skip the first N problems of each split")
+    ap.add_argument("--no-solutions", action="store_true", help="train split: translate questions only")
     ap.add_argument("--splits", nargs="*", default=["test", "train"])
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
-    tr = Translator(args.model, args.base_url, few_shot=flores_few_shot())
+    if args.backend == "it2":
+        from data_pipeline.translate_it2 import IT2Translator
+
+        tr = IT2Translator(args.model)
+    else:
+        from data_pipeline.translate_llm import Translator, flores_few_shot
+
+        tr = Translator(args.model, args.base_url, few_shot=flores_few_shot())
     for split in args.splits:
-        rows = load_gsm8k(split)[: args.limit]
+        rows = load_gsm8k(split)[args.offset:][: args.limit]
         qs = tr.translate_many([r["question_en"] for r in rows], workers=args.workers)
         if split == "test":
             out = [dict(r, question_mni=q) for r, q in zip(rows, qs) if q]
@@ -74,7 +85,8 @@ def main():
                 r.pop("solution_en", None)
             write("gsm8k_mni_test.jsonl", out)
             continue
-        sols = tr.translate_many([r["solution_en"] for r in rows], workers=args.workers)
+        sols = ([None] * len(rows) if args.no_solutions
+                else tr.translate_many([r["solution_en"] for r in rows], workers=args.workers))
         full, grpo, sft = [], [], []
         for r, q, s in zip(rows, qs, sols):
             if not q:

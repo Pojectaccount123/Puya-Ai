@@ -30,7 +30,7 @@ FINAL_AA = set(S.TO_LONSUM)  # consonants with a lonsum form: ꯀ ꯂ ꯃ ꯄ �
 DIGITS = {chr(0xABF0 + i): chr(0x09E6 + i) for i in range(10)}
 
 
-def _word(w: str) -> str:
+def _word(w: str, hasanta: bool = True) -> str:
     out, i, n = [], 0, len(w)
     while i < n:
         ch = w[i]
@@ -61,7 +61,7 @@ def _word(w: str) -> str:
             out.append(LONSUM_SPECIAL[ch])
         elif ch in S.FROM_LONSUM:
             inside = bool(nxt) and S.is_mayek_letter_or_mark(nxt)  # followed by a letter, not ꯫ or a digit
-            out.append(CONS[S.FROM_LONSUM[ch]] + ("্" if inside else ""))
+            out.append(CONS[S.FROM_LONSUM[ch]] + ("্" if inside and hasanta else ""))
         elif ch in DIGITS:
             out.append(DIGITS[ch])
         elif ch == S.CHEIKHEI:
@@ -72,7 +72,9 @@ def _word(w: str) -> str:
     return "".join(out)
 
 
-def mayek_to_beng(text: str) -> str:
+def mayek_to_beng(text: str, hasanta: bool = True) -> str:
+    """hasanta=False writes word-internal lonsums as bare consonants, as most Bengali-script
+    Manipuri does (থোকপা for ꯊꯣꯛꯄꯥ); the forward transliterator must then parse syllables."""
     import re
 
-    return re.sub("[\uabc0-\uabff]+", lambda m: _word(m.group(0)), text)
+    return re.sub("[\uabc0-\uabff]+", lambda m: _word(m.group(0), hasanta), text)

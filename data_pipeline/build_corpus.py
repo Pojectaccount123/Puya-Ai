@@ -35,7 +35,7 @@ from mayek.beng_repair import AuRestorer, has_font_garbage, repair  # noqa: E402
 from mayek.charlm import CharNgramLM  # noqa: E402
 from mayek.translit import Transliterator  # noqa: E402
 
-PIPELINE_VERSION = "corpus-v2"
+PIPELINE_VERSION = "corpus-v3"
 MM = os.environ.get("MM_DATA", "/home/user/mm_data")
 OUT = os.path.join(MM, "corpus")
 WORK = os.path.join(MM, "work")
@@ -123,6 +123,11 @@ def build_resources(force: bool = False):
         for did, text in s.loader():
             if text and split_of(s.name, did) == "train":
                 lex.update(S.mayek_words(S.normalize(text)))
+    # human Meetei Mayek translations (BPCC, train split only; data_pipeline/build_parallel.py)
+    bp = os.path.join(MM, "parallel", "bpcc_train.jsonl")
+    if os.path.exists(bp):
+        for line in open(bp, encoding="utf-8"):
+            lex.update(S.mayek_words(S.normalize(json.loads(line)["mni"])))
     with open(lex_p, "wb") as f:
         pickle.dump(lex, f)
     CharNgramLM(6).fit(lex).save(lm_p)

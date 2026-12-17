@@ -11,5 +11,6 @@ mkdir -p $MM/runs
 run native16k-v2 --data $TOK/qwen35-mayek16k-v2 --no-translit $COMMON
 # final: d384 x 8 layers (~27M params, 13M non-embedding), 6100 x 8192 = 50M tokens,
 # native x6 per transliterated pass -> ~29% native tokens = ~4 native epochs
-run final16k-v2 --data $TOK/qwen35-mayek16k-v2 --d-model 384 --layers 8 --heads 6 --kv-heads 2 --seq 512 \
-    --batch 16 --steps 6100 --warmup 300 --lr 2e-3 --native-epochs 6 --eval-every 500 --ckpt-every 250
+# held until corpus v3 is decided:
+# run final16k-v2 --data $TOK/qwen35-mayek16k-v2 --d-model 384 --layers 8 --heads 6 --kv-heads 2 --seq 512 \
+#    --batch 16 --steps 6100 --warmup 300 --lr 2e-3 --native-epochs 6 --eval-every 500 --ckpt-every 250

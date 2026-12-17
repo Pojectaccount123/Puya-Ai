@@ -72,6 +72,8 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--max-train-docs", type=int, default=None)
     ap.add_argument("--no-nc", action="store_true", help="exclude non-commercial sources")
+    ap.add_argument("--bpcc-mayek", action="store_true",
+                    help="add the Mayek side of BPCC pairs (human translations) to native train, 16 sentences per doc")
     args = ap.parse_args()
     out = os.path.join(MM, "tok", args.name)
     os.makedirs(out, exist_ok=True)
@@ -81,6 +83,10 @@ def main():
     for split in ("train", "val", "test"):
         for cat in ("native", "translit"):
             docs = load_docs(split, cat, include_nc=not args.no_nc)
+            bp = os.path.join(MM, "parallel", f"bpcc_{split}.jsonl")
+            if cat == "native" and split == "train" and args.bpcc_mayek and os.path.exists(bp):
+                sents = [json.loads(l)["mni"] for l in open(bp, encoding="utf-8")]
+                docs = docs + ["\n".join(sents[i:i + 16]) for i in range(0, len(sents), 16)]
             if split == "train" and args.max_train_docs:
                 random.Random(0).shuffle(docs)
                 docs = docs[: args.max_train_docs]

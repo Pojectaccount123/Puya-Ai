@@ -3,8 +3,9 @@
 Done on CPU so GPU time is spent only on training.  Each stream is a flat uint32 file of token ids,
 documents separated by the tokenizer's end-of-text token.  Streams:
 
-  native-train / native-val       native Meetei Mayek (corpus v1)
-  translit-train / translit-val   Bengali-script Manipuri transliterated to Mayek (corpus v1)
+  native-train / native-val       native Meetei Mayek
+  translit-train / translit-val   Bengali-script Manipuri transliterated to Mayek
+  parallel-train / parallel-val   BPCC English<->Mayek pair documents (data_pipeline/build_parallel.py)
   replay-en-train / -val          FineWeb-Edu sample (keeps English knowledge; counters forgetting)
   replay-math-train / -val        FineMath-4plus (keeps math ability, which the reasoning stage needs)
   bridge-train                    Manipuri<->English Wikipedia document pairs (data_pipeline/build_bridge.py)
@@ -83,7 +84,7 @@ def main():
     ap.add_argument("--replay-math-tokens", type=float, default=30e6)
     ap.add_argument("--replay-val-docs", type=int, default=500)
     ap.add_argument("--no-nc", action="store_true", help="exclude non-commercial sources")
-    ap.add_argument("--streams", nargs="*", default=["native", "translit", "bridge", "replay-en", "replay-math"],
+    ap.add_argument("--streams", nargs="*", default=["native", "translit", "parallel", "bridge", "replay-en", "replay-math"],
                     help="which streams to (re)build; others already in meta.json are kept")
     ap.add_argument("--push", default=None, help="private HF dataset repo id to upload to")
     args = ap.parse_args()
@@ -105,7 +106,7 @@ def main():
         meta["vocab_rows"] = e["new_vocab_rows"]
         meta["first_new_id"] = e["first_new_id"]
 
-    for cat in ("native", "translit", "bridge"):
+    for cat in ("native", "translit", "parallel", "bridge"):
         if cat not in args.streams:
             continue
         for split in (("train",) if cat == "bridge" else ("train", "val")):

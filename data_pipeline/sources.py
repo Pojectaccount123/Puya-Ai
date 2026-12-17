@@ -157,8 +157,9 @@ SOURCES: list[Source] = [
     Source("fineweb2_mni_beng", "translit", "Beng", "odc-by-1.0", lambda: _parquet_rows("HuggingFaceFW__fineweb-2/data/mni_Beng/*/*.parquet"),
            "FineWeb-2 mni_Beng"),
     Source("manipurigpt_v11_beng", "translit", "Beng", "mixed-nc", lambda: _manipurigpt_v11("Beng")),
-    Source("joyson117_mono", "translit", "Beng", "mit", lambda: _jsonl_gz("joyson117__manipuri-monolingual-corpus/**/*.json*"),
-           "joyson117 monolingual corpus (gated)"),
+    # set1 (high quality) and set2 (medium); set3 is glyph-converted text the card itself calls low quality
+    Source("joyson117_mono", "translit", "Beng", "mit", lambda: _jsonl_gz("joyson117__manipuri-monolingual-corpus/set[12]/*.json"),
+           "joyson117 monolingual corpus, sets 1-2 (gated)"),
 ]
 
 BY_NAME = {s.name: s for s in SOURCES}

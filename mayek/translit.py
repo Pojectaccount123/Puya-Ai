@@ -119,7 +119,16 @@ class Transliterator:
         max_candidates: int = 64,
         charlm=None,
         charlm_margin: float = 2.0,
+        coda_mode: str = "parse",
+        noaa_all: bool = False,
+        o_glide: bool = True,
+        ba_phala: bool = True,
     ):
+        """coda_mode: default for a bare mid-word consonant before a consonant (hasanta omitted):
+        'onset' (inherent vowel), 'parse' (right-to-left (C)V(C) syllable parse) or 'after_vsign'
+        (syllable parse, but a coda only right after an explicit vowel sign)."""
+        self.coda_mode = coda_mode
+        self.noaa_all, self.o_glide, self.ba_phala = noaa_all, o_glide, ba_phala
         self.lexicon = lexicon
         self.charlm = charlm
         self.charlm_margin = charlm_margin
@@ -128,19 +137,23 @@ class Transliterator:
         self._cache: dict[str, str] = {}
 
     # -- core rules ----------------------------------------------------------
-    def _render(self, toks, choices: dict[int, str] | None = None) -> tuple[str, list[int]]:
-        """Render tokens to Mayek.  Returns (text, ambiguous_positions).
+    def _render(self, toks, choices: dict[int, str] | None = None) -> tuple[str, list[tuple[int, list[str]]]]:
+        """Render tokens to Mayek.  Returns (text, [(position, alternatives), ...]).
 
         choices maps token index -> alternative decision for ambiguous positions:
-          'coda'   : bare mid-word consonant rendered as lonsum (no inherent vowel)
+          'coda'   : bare mid-word consonant before a consonant: flip the syllable-parse default
+                     (onset with inherent vowel <-> lonsum coda)
+          'wai'    : ব-phala in a cluster rendered as ꯋ instead of ꯕ (ꯈ꯭ꯋꯥꯏ / ꯈ꯭ꯕꯥꯏ)
+          'oatiya' : independent ও after a vowel rendered as ꯑꯣ instead of ꯎ (ꯐꯥꯑꯣꯕ / ꯐꯥꯎꯕ)
           'ilonsum': independent ই (or glide য়) after a vowel rendered as I LONSUM
           'yang': glide য় after a vowel rendered as ꯌ instead of ꯏ
-          'noaa': word-final া after a lonsum-capable consonant dropped (ꯍꯥꯏꯅꯥ -> ꯍꯥꯏꯅ)
+          'noaa': word-final া dropped (ꯍꯥꯏꯅꯥ -> ꯍꯥꯏꯅ, ꯂꯩꯕꯥ -> ꯂꯩꯕ); keyed by the vowel-sign index
         """
         choices = choices or {}
         out: list[str] = []
-        amb: list[int] = []
+        amb: list[tuple[int, list[str]]] = []
         n = len(toks)
+        pref_coda = self._syllable_codas(toks, self.coda_mode)
         # state: what the previous rendered syllable ended with ('cons' = bare consonant with
         # inherent vowel, 'vowel' = vowel sign / independent vowel, None = start / other)
         prev_end = None
@@ -156,7 +169,7 @@ class Transliterator:
                     # মায়থিবা -> ꯃꯥꯏꯊꯤꯕꯥ, হায় -> ꯍꯥꯏ
                     # native spelling varies between ꯏ (default, ~5x more frequent) and ꯌ
                     # (ꯃꯈꯣꯌꯅꯥ, ꯍꯥꯌꯕꯥ); the lexicon picks per word
-                    amb.append(i)
+                    amb.append((i, ["ilonsum", "yang"]))
                     c = choices.get(i)
                     out.append(S.I_L if c == "ilonsum" else S.YANG if c == "yang" else S.I_)
                     prev_end = "coda"
@@ -165,16 +178,21 @@ class Transliterator:
                         i += 1
                     continue
                 val = S.YANG
+            if self.ba_phala and kind == C and val == S.BA and i >= 2 and toks[i - 1][0] == H and toks[i - 2][0] == C:
+                # ব-ফলা: native writes both ꯈ꯭ꯋꯥꯏ and ꯈ꯭ꯕꯥꯏ (C+apun+ꯋ 3,955 vs C+apun+ꯕ 3,792 tokens)
+                amb.append((i, ["wai"]))
+                if choices.get(i) == "wai":
+                    val = S.WAI
             if kind == C:
                 if nk == V:
                     sign = toks[i + 1][1]
                     if sign == "R":  # vocalic r: C + apun + RAI + INAP
                         out.append(val + S.APUN_IYEK + S.RAI + S.INAP)
-                    elif sign == S.ANAP and i + 2 == n and not word_start and val in S.TO_LONSUM:
-                        # word-final -া after a lonsum-capable consonant: native text mixes
-                        # ꯍꯥꯏꯅꯥ / ꯍꯥꯏꯅ (spelling reform); the lexicon picks per word
-                        amb.append(i)
-                        out.append(val if choices.get(i) == "noaa" else val + sign)
+                    elif sign == S.ANAP and i + 2 == n and not word_start and (self.noaa_all or val in S.TO_LONSUM):
+                        # word-final -া: native text mixes ꯍꯥꯏꯅꯥ / ꯍꯥꯏꯅ, ꯂꯩꯕꯥ / ꯂꯩꯕ (spelling
+                        # reform; final ꯕ without ꯥ is 2.4x more frequent); the lexicon picks per word
+                        amb.append((i + 1, ["noaa"]))
+                        out.append(val if choices.get(i + 1) == "noaa" else val + sign)
                     else:
                         out.append(val + sign)
                     prev_end = "vowel"
@@ -193,7 +211,7 @@ class Transliterator:
                             # coda + onset (native: ꯂꯥꯛꯔꯒꯥ) vs onset cluster (loan: ꯑꯦꯄ꯭ꯔꯤꯜ) is
                             # ambiguous before r/l/y/w; the lexicon decides when available
                             if nxt_cons in (S.RAI, S.LAI, S.WAI) or nxt_cons == YA_NUKTA or nxt_cons == S.YANG:
-                                amb.append(i)
+                                amb.append((i, ["apun"]))
                                 if choices.get(i) == "apun":
                                     out.append(val + S.APUN_IYEK)
                                     prev_end = None
@@ -252,8 +270,11 @@ class Transliterator:
                     and val in S.TO_LONSUM
                     and val != S.I_
                 ):
-                    amb.append(i)
+                    amb.append((i, ["coda"]))
+                    want_coda = i in pref_coda
                     if choices.get(i) == "coda":
+                        want_coda = not want_coda
+                    if want_coda:
                         out.append(S.TO_LONSUM[val])
                         prev_end = "coda"
                         i += 1
@@ -265,8 +286,14 @@ class Transliterator:
                 continue
             if kind == IV:
                 if val == S.I_ and prev_end in ("vowel", "cons") and not word_start:
-                    amb.append(i)
+                    amb.append((i, ["ilonsum"]))
                     out.append(S.I_L if choices.get(i) == "ilonsum" else S.I_)
+                    prev_end = "coda"
+                elif self.o_glide and val == S.ATIYA + S.ONAP and prev_end in ("vowel", "cons") and not word_start and nk in (C, None):
+                    # ও after a vowel is the glide ꯎ in native spelling (ꯐꯥꯎꯕ; V+ꯎ+C 33.5K vs
+                    # V+ꯑꯣ+C 16.8K tokens); the lexicon may pick ꯑꯣ per word
+                    amb.append((i, ["oatiya"]))
+                    out.append(val if choices.get(i) == "oatiya" else S.UN)
                     prev_end = "coda"
                 else:
                     out.append(val)
@@ -311,6 +338,47 @@ class Transliterator:
         return "".join(out), amb
 
     @staticmethod
+    def _syllable_codas(toks, mode: str = "parse") -> set[int]:
+        """Positions of bare consonants that a (C)V(C) syllable parse makes codas.
+
+        Bengali-script Manipuri usually omits the hasanta on codas (থোকপা = ꯊꯣꯛꯄꯥ, মতমদা = ꯃꯇꯝꯗ).
+        Parsing right to left: a consonant directly before an onset is a coda; a consonant directly
+        before a coda is an onset with its inherent vowel; the first letter of a word is an onset.
+        Only consonants with a lonsum form can be codas.
+        """
+        n = len(toks)
+        codas: set[int] = set()
+        if mode == "onset":
+            return codas
+
+        def is_coda(j):
+            if j in codas:
+                return True
+            k, v = toks[j]
+            if k != C:
+                return False
+            nxt = toks[j + 1][0] if j + 1 < n else None
+            if nxt is None or nxt == OTHER:  # word-final bare consonant
+                return True
+            if nxt == H:  # explicit hasanta: coda if it has a lonsum form
+                return v in S.TO_LONSUM
+            return False
+
+        for j in range(n - 2, 0, -1):
+            k, v = toks[j]
+            if k != C or v == YA_NUKTA or v not in S.TO_LONSUM or v == S.I_:
+                continue
+            if toks[j + 1][0] != C or toks[j - 1][0] == OTHER:
+                continue
+            if toks[j - 1] == (IV, S.ATIYA):  # prefix ꯑ-: onset (ꯑꯃꯁꯨꯡ; 92.7K vs 1.3K native tokens)
+                continue
+            if mode == "after_vsign" and not (toks[j - 1][0] == V or (toks[j - 1][0] == IV and toks[j - 1][1] != S.ATIYA)):
+                continue
+            if not is_coda(j + 1):
+                codas.add(j)
+        return codas
+
+    @staticmethod
     def _coda(val: str, prev_end) -> str:
         if val == S.NGOU:
             return S.NUNG if prev_end == "cons" else S.NGOU_L
@@ -328,20 +396,7 @@ class Transliterator:
             best_f = lex.get(base, 0)
             lm_best = self.charlm.logprob(base) if self.charlm is not None else None
             lm_choice, lm_choice_lp = base, lm_best
-            opts_per_pos = []
-            for p in amb:
-                if toks[p][0] == C and p + 1 < len(toks) and toks[p + 1][0] == V:
-                    alt = "noaa"
-                elif toks[p][0] == C and p + 1 < len(toks) and toks[p + 1][0] == H:
-                    alt = "apun"
-                elif toks[p][0] == C and toks[p][1] != YA_NUKTA:
-                    alt = "coda"
-                elif toks[p][0] == C:  # য় glide after a vowel
-                    opts_per_pos.append([(p, None), (p, "ilonsum"), (p, "yang")])
-                    continue
-                else:
-                    alt = "ilonsum"
-                opts_per_pos.append([(p, None), (p, alt)])
+            opts_per_pos = [[(p, None)] + [(p, a) for a in alts] for p, alts in amb]
             for combo in itertools.islice(itertools.product(*opts_per_pos), self.max_candidates):
                 ch = {p: c for p, c in combo if c}
                 if not ch:
