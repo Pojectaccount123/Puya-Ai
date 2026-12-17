@@ -61,3 +61,12 @@ def test_legacy_repair():
 def test_ya_glide():
     assert beng_to_mayek("মায়থিবা") == "ꯃꯥꯏꯊꯤꯕꯥ"
     assert beng_to_mayek("য়াম্না") == "ꯌꯥꯝꯅꯥ"
+
+
+def test_orthography_normalization():
+    from mayek.orthography import normalize_orthography as n
+
+    assert n("ꯑꯣꯢꯕ") == n("ꯑꯣꯏꯕꯥ") == "ꯑꯣꯏꯕ"
+    assert n("ꯃꯍꯥꯛꯅꯥ ꯆꯠꯂꯤ꯫") == n("ꯃꯍꯥꯛꯅ ꯆꯠꯂꯤ꯫")
+    assert n("ꯃꯥ") == "ꯃꯥ"  # short words untouched
+    assert n("ꯃꯅꯤꯄꯨꯔ") == "ꯃꯅꯤꯄꯨꯔ"

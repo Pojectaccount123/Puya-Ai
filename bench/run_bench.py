@@ -3,8 +3,13 @@
 Tasks
   sib        SIB-200 topic classification (7 classes), 5-shot, scored by label likelihood
              (acc = sum log-prob, acc_norm = log-prob per label byte)
+  sib_shuffled  the same with the letters of every Mayek word in the test sentence shuffled:
+             a model that really reads Mayek drops towards chance (1/7); one that guesses from
+             surface statistics does not ("does it read Mayek" perturbation test)
   mt_en2mni  English -> Meetei Mayek, 4-shot (FLORES dev demos), greedy; chrF++ on
-             FLORES devtest (silver Mayek refs) and SMOL (gold Mayek refs)
+             FLORES devtest (silver Mayek refs) and SMOL (gold Mayek refs), raw and after
+             orthographic normalization (mayek/orthography.py); script_ok = share of outputs that
+             are mostly Meetei Mayek
   mt_mni2en  Meetei Mayek -> English, same data
   math       GSM8K translated to Mayek (data_pipeline/build_math.py), chat format with reasoning,
              accuracy of the \\boxed{} answer (chat / SFT models only)
@@ -41,13 +46,16 @@ def jl(name):
 
 
 class LM:
-    def __init__(self, path, device, tokenizer=None):
+    def __init__(self, path, device, tokenizer=None, trust_remote_code=False, load_4bit=False):
         from transformers import AutoTokenizer
 
         from training.cpt import load_model
 
-        self.tok = AutoTokenizer.from_pretrained(tokenizer or path)
-        self.model = load_model(path).to(device).eval()
+        self.tok = AutoTokenizer.from_pretrained(tokenizer or path, trust_remote_code=trust_remote_code)
+        self.model = load_model(path, trust_remote_code=trust_remote_code, load_4bit=load_4bit)
+        if not load_4bit:
+            self.model = self.model.to(device)
+        self.model.eval()
         self.device = device
 
     @torch.no_grad()
@@ -93,15 +101,26 @@ class LM:
         return outs
 
 
-def task_sib(lm: LM, limit=None, shots=5, chat=False):
+def shuffle_words(text: str, rng) -> str:
+    from mayek.script import MAYEK_WORD_RE
+
+    def sh(m):
+        c = list(m.group(0))
+        rng.shuffle(c)
+        return "".join(c)
+    return MAYEK_WORD_RE.sub(sh, text)
+
+
+def task_sib(lm: LM, limit=None, shots=5, chat=False, perturb=False):
     train, test = jl("sib200_train.jsonl"), jl("sib200_test.jsonl")[:limit]
-    rng = random.Random(0)
+    rng, prng = random.Random(0), random.Random(1)
     head = "Topic classification of Manipuri sentences. Topics: " + ", ".join(SIB_LABELS) + ".\n\n"
     acc = accn = 0
     for r in test:
         demos = rng.sample(train, shots)
         ctx = head + "".join(f"Sentence: {d['mni_mtei']}\nTopic: {d['category']}\n\n" for d in demos)
-        ctx += f"Sentence: {r['mni_mtei']}\nTopic:"
+        sent = shuffle_words(r["mni_mtei"], prng) if perturb else r["mni_mtei"]
+        ctx += f"Sentence: {sent}\nTopic:"
         if chat:
             ctx = render_prompt([{"role": "user", "content": ctx}], think=False)
         scores = lm.loglik(ctx, [" " + l for l in SIB_LABELS])
@@ -109,7 +128,8 @@ def task_sib(lm: LM, limit=None, shots=5, chat=False):
         sn = [x[0] / len(l.encode()) for x, l in zip(scores, SIB_LABELS)]
         acc += SIB_LABELS[s.index(max(s))] == r["category"]
         accn += SIB_LABELS[sn.index(max(sn))] == r["category"]
-    return {"sib_acc": acc / len(test), "sib_acc_norm": accn / len(test), "sib_n": len(test)}
+    k = "sib_shuffled" if perturb else "sib"
+    return {f"{k}_acc": acc / len(test), f"{k}_acc_norm": accn / len(test), f"{k}_n": len(test)}
 
 
 def _chrf(hyps, refs):
@@ -135,7 +155,14 @@ def task_mt(lm: LM, direction: str, limit=None, chat=False, batch=8):
             stop = ["\n", "<|endoftext|>", "<|im_end|>"]
         max_new = 256 if tgt_k == "en" else 192  # extended tokenizers need fewer; base Qwen needs ~14 tok/word
         hyps = lm.generate(prompts, max_new, stop, batch=batch)
-        res[f"mt_{direction}_{set_name}_chrf"] = _chrf(hyps, [r[tgt_k] for r in rows])
+        refs = [r[tgt_k] for r in rows]
+        res[f"mt_{direction}_{set_name}_chrf"] = _chrf(hyps, refs)
+        if tgt_k == "mni_mtei":
+            from mayek.orthography import normalize_orthography as no
+            from mayek.script import mayek_purity
+
+            res[f"mt_{direction}_{set_name}_chrf_norm"] = _chrf([no(h) for h in hyps], [no(r) for r in refs])
+            res[f"mt_{direction}_{set_name}_script_ok"] = sum(mayek_purity(h) >= 0.8 for h in hyps) / max(1, len(hyps))
         res[f"mt_{direction}_{set_name}_n"] = len(rows)
         res[f"mt_{direction}_{set_name}_sample"] = hyps[:2]
     return res
@@ -160,21 +187,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--tokenizer", default=None)
-    ap.add_argument("--tasks", nargs="*", default=["sib", "mt_en2mni", "mt_mni2en"])
+    ap.add_argument("--tasks", nargs="*", default=["sib", "sib_shuffled", "mt_en2mni", "mt_mni2en"])
     ap.add_argument("--chat", action="store_true", help="use the chat format (instruct / SFT models)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--trust-remote-code", action="store_true", help="needed for e.g. sarvamai/sarvam-30b")
+    ap.add_argument("--load-4bit", action="store_true", help="bitsandbytes NF4 (large baselines on one GPU)")
     ap.add_argument("--out", default="results/mayekbench.jsonl")
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    lm = LM(args.model, device, args.tokenizer)
+    lm = LM(args.model, device, args.tokenizer, args.trust_remote_code, args.load_4bit)
     res = {"model": args.model, "chat": args.chat, "limit": args.limit}
     t0 = time.time()
     for t in args.tasks:
-        if t == "sib":
-            res.update(task_sib(lm, args.limit, chat=args.chat))
+        if t in ("sib", "sib_shuffled"):
+            res.update(task_sib(lm, args.limit, chat=args.chat, perturb=t == "sib_shuffled"))
         elif t in ("mt_en2mni", "mt_mni2en"):
             res.update(task_mt(lm, t[3:], args.limit, chat=args.chat, batch=args.batch))
         elif t == "math":

@@ -122,15 +122,26 @@ def build_trainer_cls():
     return CPTTrainer
 
 
-def load_model(path, dtype=torch.bfloat16, attn="sdpa"):
+def load_model(path, dtype=torch.bfloat16, attn="sdpa", trust_remote_code=False, load_4bit=False):
+    """Text-only causal LM; Qwen3.5 multimodal checkpoints load as Qwen3_5ForCausalLM.
+    trust_remote_code / load_4bit are for evaluation baselines such as Sarvam-30B."""
     from transformers import AutoConfig, AutoModelForCausalLM
 
-    cfg = AutoConfig.from_pretrained(path)
+    kw = {"dtype": dtype, "attn_implementation": attn}
+    if trust_remote_code:
+        kw["trust_remote_code"] = True
+    if load_4bit:
+        from transformers import BitsAndBytesConfig
+
+        kw["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=dtype,
+                                                       bnb_4bit_quant_type="nf4")
+        kw["device_map"] = "auto"
+    cfg = AutoConfig.from_pretrained(path, trust_remote_code=trust_remote_code)
     if cfg.model_type == "qwen3_5":
         from transformers.models.qwen3_5 import Qwen3_5ForCausalLM
 
-        return Qwen3_5ForCausalLM.from_pretrained(path, dtype=dtype, attn_implementation=attn)
-    return AutoModelForCausalLM.from_pretrained(path, dtype=dtype, attn_implementation=attn)
+        return Qwen3_5ForCausalLM.from_pretrained(path, **kw)
+    return AutoModelForCausalLM.from_pretrained(path, **kw)
 
 
 def setup_embed_stage(model, first_new_id):

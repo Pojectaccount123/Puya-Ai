@@ -110,16 +110,19 @@ def main():
     ap.add_argument("--max-docs", type=int, default=None)
     ap.add_argument("--window", type=int, default=1024)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--trust-remote-code", action="store_true", help="needed for e.g. sarvamai/sarvam-30b")
+    ap.add_argument("--load-4bit", action="store_true", help="bitsandbytes NF4 (large baselines on one GPU)")
     ap.add_argument("--out", default="results/bench_lm_bpb.jsonl")
     args = ap.parse_args()
     from transformers import AutoTokenizer
 
     from training.cpt import load_model
 
-    tok = AutoTokenizer.from_pretrained(args.tokenizer or args.model)
+    tok = AutoTokenizer.from_pretrained(args.tokenizer or args.model, trust_remote_code=args.trust_remote_code)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.set_num_threads(args.threads)
-    model = load_model(args.model).to(device).eval()
+    model = load_model(args.model, trust_remote_code=args.trust_remote_code, load_4bit=args.load_4bit)
+    model = (model if args.load_4bit else model.to(device)).eval()
     docs = load_eval_docs(args.data, args.max_docs)
     t0 = time.time()
     bpb, ntok, nbytes = score_docs(model, tok, docs, args.window, device)
