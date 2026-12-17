@@ -27,6 +27,8 @@ def main():
         if "skipped" in r:
             continue
         name = os.path.basename(os.path.dirname(f))
+        if name.startswith("final"):  # the final model has its own card, not an ablation
+            continue
         ft = r["final_test"]
         rows.append({
             "run": name, "setup": DESC.get(name, ""), "vocab": r["cfg"]["vocab_size"],
@@ -39,14 +41,24 @@ def main():
     json.dump(rows, open("results/trackb_ablations.json", "w"), indent=1)
     lines = ["# Track B ablations (small from-scratch models, CPU)", "",
              "Same model (d=256, 6 layers, GQA 4/2, seq 512) and same number of steps (1500 x 8192 tokens)",
-             "for every run.  Bits-per-byte on held-out data; lower is better.  SMOL = gold native Mayek",
-             "sentences never seen in training.", "",
+             "for every run, on corpus v1 with tokenizer v1.  Bits-per-byte on held-out data; lower is",
+             "better.  SMOL = gold Mayek sentences never seen in training.", "",
              "| run | setup | vocab | params | train MB | native test bpb | SMOL bpb | translit test bpb |",
              "|---|---|---:|---:|---:|---:|---:|---:|"]
     f = lambda x: "—" if x is None else f"{x:.4f}"  # noqa: E731
     for r in rows:
         lines.append(f"| {r['run']} | {r['setup']} | {r['vocab']:,} | {r['params_M']}M | {r['train_MB']} | "
                      f"{f(r['native_test_bpb'])} | {f(r['smol_bpb'])} | {f(r['translit_test_bpb'])} |")
+    lines += ["", "Findings:", "",
+              "* Transliterated text alone transfers poorly to native text (native 1.09 vs 0.70 with the mix),",
+              "  so transliterated text cannot replace native text.",
+              "* With all 3.7M native tokens, native-only training is best on native text at this budget",
+              "  (0.63), at a large cost on transliterated text (0.94).",
+              "* When native data is scarce (0.5M tokens, repeated ~37 times), native-only training collapses:",
+              "  held-out native bpb rises from 0.74 at step 500 to 1.08 at the end, and SMOL ends at 1.52.",
+              "  Adding transliterated text prevents this (0.72 native, 0.92 SMOL).",
+              "* Policy for every later run: cap native repetition at about 4-5 epochs and fill the rest of",
+              "  the budget with transliterated text (and, for CPT, parallel and replay data).", ""]
     open("results/trackb_ablations.md", "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
 

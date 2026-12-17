@@ -1,31 +1,37 @@
-# Tokenizer fertility on native Meetei Mayek
+# Tokenizer fertility on Meetei Mayek
 
-Sample: 2363 lines, 41785 words (SMOL 863 + 1500 random IndicCorpV2 lines; the IndicCorp lines
-overlap the training corpus, so the clean held-out comparison below is the one to quote).
+Tokens per whitespace word on held-out text only: the corpus test split (web Mayek), SMOL, FLORES+ devtest
+`mni_Mtei` (gold), the BPCC held-out pairs and transliterated validation text. Raw numbers:
+`fertility_v2_v3_clean.json` (v1 vs v2: `fertility_v1_v2_clean.json`).
 
-Tokenizers v2: merges learned on corpus v2 with native word counts weighted x12 (native is ~6% of
-the words but is the target script); v1 used raw counts on corpus v1. Transliterated validation text
-is unaffected (16K: 1.636 -> 1.629 tokens/word).
+Tokenizers v3 (current): continued-BPE merges appended to Qwen3.5's tokenizer, learned on the corpus v3 train
+split. Transliterated text (v3 transliterator) is counted once; web native Mayek and BPCC's human
+Mayek translations are counted 12 times, so that the merges follow human spelling. English, code,
+Hindi, Bengali and Chinese tokenize exactly as before, and special-token ids are unchanged
+(`tokenizer/extend.py` verifies both).
 
-Tokens/word on held-out text only (`fertility_v1_v2_clean.json`):
-
-| new tokens | native-test v1 | native-test v2 | SMOL v1 | SMOL v2 |
-|---:|---:|---:|---:|---:|
-| 4K | 2.164 | 1.981 | 2.312 | 2.171 |
-| 8K | 1.920 | 1.766 | 2.062 | 1.917 |
-| 16K | 1.742 | 1.615 | 1.857 | 1.715 |
-| 24K | 1.656 | 1.544 | 1.760 | 1.616 |
-| 32K | 1.602 | 1.502 | 1.679 | 1.561 |
-
-All tokenizers on the mixed sample (v2):
-
-| tokenizer | vocab | tok/word | chars/tok | bytes/tok | top-2000 words as 1 token | partial-UTF-8 tokens |
+| tokenizer | vocab rows | web native (test split) | SMOL | FLORES+ devtest | BPCC test | transliterated (val) |
 |---|---:|---:|---:|---:|---:|---:|
-| (ours) Qwen3.5-2B-mayek32k | 280,077 | 1.50 | 4.00 | 10.46 | 88.2% | 4.3% |
-| (ours) Qwen3.5-2B-mayek24k | 272,077 | 1.54 | 3.91 | 10.21 | 83.8% | 4.3% |
-| (ours) Qwen3.5-2B-mayek16k | 264,077 | 1.61 | 3.74 | 9.76 | 73.8% | 4.4% |
-| (ours) Qwen3.5-2B-mayek8k | 256,077 | 1.75 | 3.44 | 8.98 | 55.8% | 4.8% |
-| (ours) Qwen3.5-2B-mayek4k | 252,077 | 1.95 | 3.07 | 8.04 | 36.7% | 6.0% |
-| sarvamai/sarvam-30b | 262,144 | 2.01 | 2.99 | 7.81 | 31.9% | 0.1% |
-| google/gemma-4-E2B-it | 262,144 | 11.02 | 0.55 | 1.42 | 0.0% | 70.2% |
-| Qwen/Qwen3.5-2B | 248,077 | 14.66 | 0.41 | 1.07 | 0.0% | 99.0% |
+| (ours) Qwen3.5 + 4K Mayek, v3 | 252,320 | 1.99 | 2.08 | 2.15 | 2.09 | 2.03 |
+| (ours) Qwen3.5 + 8K Mayek, v3 | 256,320 | 1.78 | 1.84 | 1.92 | 1.87 | 1.78 |
+| (ours) Qwen3.5 + 16K Mayek, v3 | 264,320 | 1.62 | 1.65 | 1.74 | 1.70 | 1.62 |
+| (ours) Qwen3.5 + 24K Mayek, v3 | 272,320 | 1.55 | 1.57 | 1.66 | 1.62 | 1.55 |
+| (ours) Qwen3.5 + 32K Mayek, v3 | 280,320 | 1.51 | 1.51 | 1.61 | 1.57 | 1.50 |
+| sarvamai/sarvam-30b (native Mayek tokens) | 262,144 | 2.21 | 2.06 | 2.34 | 2.00 | 2.33 |
+| google/gemma-4-E2B-it | 262,144 | 11.97 | 12.23 | 13.12 | 11.72 | 13.02 |
+| Qwen/Qwen3.5-2B (base) | 248,320 | 16.04 | 16.07 | 17.39 | 15.75 | 17.34 |
+
+v2 → v3 at each size (lower is better):
+
+| new tokens | web native (test split) | SMOL | FLORES+ devtest | BPCC test | transliterated (val) |
+|---:|---:|---:|---:|---:|---:|
+| 4K | 1.981 → 1.993 | 2.171 → 2.084 | 2.164 → 2.153 | 2.178 → 2.091 | 2.146 → 2.027 |
+| 8K | 1.766 → 1.778 | 1.917 → 1.837 | 1.941 → 1.918 | 1.945 → 1.871 | 1.892 → 1.785 |
+| 16K | 1.615 → 1.621 | 1.715 → 1.652 | 1.755 → 1.742 | 1.768 → 1.704 | 1.712 → 1.618 |
+| 24K | 1.544 → 1.552 | 1.616 → 1.567 | 1.675 → 1.657 | 1.674 → 1.621 | 1.630 → 1.546 |
+| 32K | 1.502 → 1.512 | 1.561 → 1.514 | 1.621 → 1.609 | 1.625 → 1.573 | 1.584 → 1.504 |
+
+v3 saves 3.6-4% of tokens on professional Mayek (SMOL, BPCC) and 5.5% on transliterated text at
+16K, and is within 1% of v2 on web Mayek. 16K new tokens is the default for continued pretraining:
+it gets most of the gain of 32K (1.62 vs 1.51 tokens/word on web text) with half the new embedding
+rows to train. From 8K new tokens on, it beats Sarvam's native Mayek vocabulary on every set.

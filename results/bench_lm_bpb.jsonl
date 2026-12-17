@@ -4,3 +4,5 @@
 {"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v1)", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1341, "bytes_per_token": 9.22669649515287, "bpb": 1.6200795258988518, "seconds": 20}
 {"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v2)", "data": "native-test", "docs": 60, "bytes": 14712, "tokens": 1444, "bytes_per_token": 10.18836565096953, "bpb": 1.5112683023562226, "seconds": 16}
 {"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v2)", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1238, "bytes_per_token": 9.994345718901455, "bpb": 1.501612828009495, "seconds": 11}
+{"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v3)", "data": "native-test", "docs": 60, "bytes": 14712, "tokens": 1474, "bytes_per_token": 9.98100407055631, "bpb": 1.544751325777083, "seconds": 19}
+{"model": "(ours) qwen3.5-0.8b-mayek16k-init (tokenizer v3)", "data": "smol", "docs": 60, "bytes": 12373, "tokens": 1195, "bytes_per_token": 10.35397489539749, "bpb": 1.456369380819673, "seconds": 12}
