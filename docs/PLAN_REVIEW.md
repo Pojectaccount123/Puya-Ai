@@ -248,9 +248,9 @@ Several parts of the plan should stay as they are:
 
 | # | Where | What | Status |
 |---|---|---|---|
-| 0 | CPU (this repo) | Data collection with provenance, transliterator + CER, cleaned/tagged corpus, tokenizer extension, MayekBench v0, from‑scratch small models (Track B), pipeline scripts tested end‑to‑end on tiny models | corpus v3 (with BPCC parallel), tokenizer v3, gold FLORES+ eval, SFT v2, CPT/SFT/GRPO scripts done; transliterator 3.6-4.6% CER vs expert gold; ablations done; final small model training; GSM8K-mni test being translated |
+| 0 | CPU (this repo) | Data collection with provenance, transliterator + CER, cleaned/tagged corpus, tokenizer extension, MayekBench v0, from‑scratch small models (Track B), pipeline scripts tested end‑to‑end on tiny models | corpus v3 (with BPCC parallel), tokenizer v3, gold FLORES+/IN22/SMOL eval, SFT v3 (incl. 6,286 GSM8K reasoning rows), GSM8K-mni test (1,142) and GRPO prompts (6,286), CPT/SFT/GRPO scripts done; transliterator 3.6-4.6% CER vs expert gold; ablations done; final small model Mayek TinyLM 27M trained and uploaded (0.80 bits/byte on FLORES+ vs 1.98 for Qwen3.5-0.8B-Base) |
 | 1 | GPU, about 1 hour | Baselines: Sarvam‑30B, Qwen3.5‑2B/4B, Gemma‑4‑E4B on MayekBench v0 | `bench/run_bench.py`, `bench/lm_bpb.py` |
 | 2 | GPU, about 6–8 h A100 (2.5 h for the 0.8B pilot) | Qwen3.5‑2B‑Base + 16K Mayek tokens: Stage‑1 embeddings, then full‑parameter CPT (200M tokens, 30% English/math replay) | `training/cpt.py`, `notebooks/mayek_gpu_pipeline.ipynb` |
-| 3 | GPU, about 2 h | SFT R1 (Mayek instructions) + R2 (Mayek question → English reasoning → Mayek answer) | data built here |
-| 4 | GPU, about 4–8 h | GRPO with verifiers on Mayek math/logic, once the RL entry criteria pass | scripts here |
+| 3 | GPU, about 2 h | SFT R1 (Mayek instructions) + R2 (Mayek question → English reasoning → Mayek answer) | data built here (`sft_v3_nollama`) |
+| 4 | GPU, about 4–8 h | GRPO with verifiers on Mayek math/logic, once the RL entry criteria pass | scripts and prompts here (`math/grpo_train.jsonl`) |
 | 5 | Decision | If Sarvam‑30B is strong at Mayek: LoRA‑tune it on the same SFT and RL data as the flagship, and keep the 2B as the small or edge model | after step 1 |
