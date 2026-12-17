@@ -142,7 +142,7 @@ class MayekLM(nn.Module):
         logits = x @ w.t()
         if targets is None:
             return logits
-        loss = F.cross_entropy(logits.float().view(-1, logits.size(-1)), targets.view(-1), ignore_index=-100,
+        loss = F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), targets.reshape(-1), ignore_index=-100,
                                reduction=reduction)
         return logits, loss
 

@@ -1,0 +1,82 @@
+[
+ {
+  "tok_per_word": 1.5978939810936938,
+  "bytes_per_tok": 9.82609932901989,
+  "chars_per_tok": 3.7601994967649173,
+  "single_tok_top2000_pct": 71.0,
+  "partial_utf8_tok_pct": 4.0693146417445485,
+  "vocab_size": 280077,
+  "n_tokens": 66768,
+  "model": "(ours) Qwen3.5-2B-mayek32k"
+ },
+ {
+  "tok_per_word": 1.6497307646284551,
+  "bytes_per_tok": 9.517349928917515,
+  "chars_per_tok": 3.6420489163547742,
+  "single_tok_top2000_pct": 64.2,
+  "partial_utf8_tok_pct": 4.228682507906113,
+  "vocab_size": 272077,
+  "n_tokens": 68934,
+  "model": "(ours) Qwen3.5-2B-mayek24k"
+ },
+ {
+  "tok_per_word": 1.7328706473614934,
+  "bytes_per_tok": 9.060725334217214,
+  "chars_per_tok": 3.467310241962214,
+  "single_tok_top2000_pct": 55.9,
+  "partial_utf8_tok_pct": 4.337918462048393,
+  "vocab_size": 264077,
+  "n_tokens": 72408,
+  "model": "(ours) Qwen3.5-2B-mayek16k"
+ },
+ {
+  "tok_per_word": 1.9132942443460572,
+  "bytes_per_tok": 8.206299173202247,
+  "chars_per_tok": 3.1403429772224096,
+  "single_tok_top2000_pct": 42.85,
+  "partial_utf8_tok_pct": 4.66183846798504,
+  "vocab_size": 256077,
+  "n_tokens": 79947,
+  "model": "(ours) Qwen3.5-2B-mayek8k"
+ },
+ {
+  "tok_per_word": 2.0107694148617927,
+  "bytes_per_tok": 7.808486074744109,
+  "chars_per_tok": 2.988109973815758,
+  "single_tok_top2000_pct": 31.95,
+  "partial_utf8_tok_pct": 0.1475839085931921,
+  "vocab_size": 262144,
+  "n_tokens": 84020,
+  "model": "sarvamai/sarvam-30b"
+ },
+ {
+  "tok_per_word": 2.1483546727294485,
+  "bytes_per_tok": 7.3084138176876206,
+  "chars_per_tok": 2.796744978778866,
+  "single_tok_top2000_pct": 28.95,
+  "partial_utf8_tok_pct": 6.5935902148848715,
+  "vocab_size": 252077,
+  "n_tokens": 89769,
+  "model": "(ours) Qwen3.5-2B-mayek4k"
+ },
+ {
+  "tok_per_word": 11.020102907742013,
+  "bytes_per_tok": 1.4247657310386015,
+  "chars_per_tok": 0.5452217818556925,
+  "single_tok_top2000_pct": 0.0,
+  "partial_utf8_tok_pct": 70.17471089635703,
+  "vocab_size": 262144,
+  "n_tokens": 460475,
+  "model": "google/gemma-4-E2B"
+ },
+ {
+  "tok_per_word": 14.65935144190499,
+  "bytes_per_tok": 1.0710613656881744,
+  "chars_per_tok": 0.40986807413707815,
+  "single_tok_top2000_pct": 0.0,
+  "partial_utf8_tok_pct": 99.00023018867309,
+  "vocab_size": 248077,
+  "n_tokens": 612541,
+  "model": "Qwen/Qwen3.5-2B"
+ }
+]

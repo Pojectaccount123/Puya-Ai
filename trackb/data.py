@@ -2,13 +2,18 @@
 
 A small model cannot afford a 250K-row embedding, so the token ids actually used in the corpus are
 remapped to a compact vocabulary (0 = <eos>, 1 = <unk>).  Bits-per-byte is unaffected by the
-remapping.  For every split we store the token stream and the exact UTF-8 byte count of the text
-it encodes, which is what bits-per-byte is normalized by.
+remapping.  For every stream we store the tokens and the exact UTF-8 byte count of the text they
+encode, which is what bits-per-byte is normalized by.
 
 Output layout ($MM_DATA/tok/<name>/):
-  vocab.json               compact id -> original tokenizer id
-  <split>-<category>.bin   uint32 token stream, documents separated by <eos>
-  meta.json                byte and token counts per stream
+  vocab.json               compact id -> original tokenizer id (-1 = eos, -2 = unk)
+  <split>-<category>.bin   token stream (uint16 if the vocab fits, else uint32), docs end with <eos>
+  smol.bin                 SMOL native sentences (eval only), if the file exists
+  meta.json                dtype, byte/token/doc counts and unk rate per stream
+
+Usage:
+  python -m trackb.data --tokenizer $MM_DATA/tokenizers/Qwen3.5-2B-mayek16k --name qwen35-mayek16k
+  python -m trackb.data --tokenizer bytes --name bytes
 """
 from __future__ import annotations
 
@@ -18,13 +23,13 @@ import json
 import os
 import random
 import sys
-from collections import Counter
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 MM = os.environ.get("MM_DATA", "/home/user/mm_data")
+SMOL = os.path.join(MM, "eval_sets", "smolsent_mni_mtei.txt")
 
 
 def load_docs(split: str, category: str, include_nc: bool = True):
@@ -40,22 +45,37 @@ def load_docs(split: str, category: str, include_nc: bool = True):
     return docs
 
 
+def make_encoder(name: str):
+    if name == "bytes":
+        def enc(batch):
+            return [np.frombuffer(s.encode("utf-8"), dtype=np.uint8).astype(np.uint32) for s in batch]
+        return enc
+    from transformers import AutoTokenizer
+
+    rust = AutoTokenizer.from_pretrained(name).backend_tokenizer
+
+    def enc(batch):
+        return [np.asarray(e.ids, dtype=np.uint32) for e in rust.encode_batch(batch, add_special_tokens=False)]
+    return enc
+
+
+def encode_all(enc, docs, bs=2000):
+    out = []
+    for i in range(0, len(docs), bs):
+        out.extend(enc(docs[i:i + bs]))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tokenizer", required=True, help="HF tokenizer dir/name, or 'bytes'")
     ap.add_argument("--name", required=True)
     ap.add_argument("--max-train-docs", type=int, default=None)
-    ap.add_argument("--no-nc", action="store_true")
+    ap.add_argument("--no-nc", action="store_true", help="exclude non-commercial sources")
     args = ap.parse_args()
     out = os.path.join(MM, "tok", args.name)
     os.makedirs(out, exist_ok=True)
-    if args.tokenizer == "bytes":
-        enc = lambda s: list(s.encode("utf-8"))  # noqa: E731
-    else:
-        from transformers import AutoTokenizer
-
-        tok = AutoTokenizer.from_pretrained(args.tokenizer)
-        enc = lambda s: tok.encode(s, add_special_tokens=False)  # noqa: E731
+    enc = make_encoder(args.tokenizer)
 
     streams = {}
     for split in ("train", "val", "test"):
@@ -64,31 +84,41 @@ def main():
             if split == "train" and args.max_train_docs:
                 random.Random(0).shuffle(docs)
                 docs = docs[: args.max_train_docs]
-            ids, nbytes = [], 0
-            for d in docs:
-                ids.append(enc(d))
-                nbytes += len(d.encode("utf-8"))
-            streams[(split, cat)] = (ids, nbytes, len(docs))
+            ids = encode_all(enc, docs)
+            nbytes = sum(len(d.encode("utf-8")) for d in docs)
+            streams[f"{split}-{cat}"] = (ids, nbytes, len(docs))
             print(split, cat, len(docs), "docs", nbytes, "bytes", sum(map(len, ids)), "tokens", flush=True)
-    # compact vocab from train streams (val/test unseen ids -> unk)
-    cnt = Counter()
-    for (split, _), (ids, _, _) in streams.items():
-        if split == "train":
-            for x in ids:
-                cnt.update(x)
-    vocab = [-1, -2] + [i for i, _ in cnt.most_common()]
-    remap = {orig: k for k, orig in enumerate(vocab) if orig >= 0}
+    if os.path.exists(SMOL):
+        lines = [l.strip() for l in open(SMOL, encoding="utf-8") if l.strip()]
+        streams["smol"] = (encode_all(enc, lines), sum(len(l.encode("utf-8")) for l in lines), len(lines))
+
+    # compact vocab from the train streams; ids unseen in training map to <unk>
+    hi = max(int(x.max()) for ids, _, _ in streams.values() for x in ids if x.size) + 1
+    cnt = np.zeros(hi, dtype=np.int64)
+    for k, (ids, _, _) in streams.items():
+        if k.startswith("train"):
+            cnt += np.bincount(np.concatenate(ids), minlength=hi)
+    used = np.nonzero(cnt)[0]
+    order = used[np.argsort(-cnt[used], kind="stable")]
+    vocab = [-1, -2] + order.tolist()
+    remap = np.ones(hi, dtype=np.int64)  # default <unk>
+    remap[order] = np.arange(2, 2 + order.size)
+    dtype = np.uint16 if len(vocab) < 65536 else np.uint32
     json.dump(vocab, open(os.path.join(out, "vocab.json"), "w"))
-    meta = {"tokenizer": args.tokenizer, "vocab_size": len(vocab), "streams": {}}
-    for (split, cat), (ids, nbytes, ndocs) in streams.items():
-        flat = []
+    meta = {"tokenizer": args.tokenizer, "vocab_size": len(vocab), "dtype": np.dtype(dtype).name,
+            "include_nc": not args.no_nc, "streams": {}}
+    eos = np.zeros(1, dtype=np.int64)
+    for k, (ids, nbytes, ndocs) in streams.items():
+        parts = []
         for x in ids:
-            flat.extend(remap.get(t, 1) for t in x)
-            flat.append(0)
-        arr = np.asarray(flat, dtype=np.uint32)
-        arr.tofile(os.path.join(out, f"{split}-{cat}.bin"))
-        meta["streams"][f"{split}-{cat}"] = {"tokens": int(arr.size), "bytes": nbytes, "docs": ndocs,
-                                             "bytes_per_token": nbytes / max(1, arr.size - ndocs)}
+            parts.append(remap[x])
+            parts.append(eos)
+        arr = np.concatenate(parts).astype(dtype) if parts else np.zeros(0, dtype=dtype)
+        arr.tofile(os.path.join(out, f"{k}.bin"))
+        ntok = int(arr.size) - ndocs
+        meta["streams"][k] = {"tokens": int(arr.size), "bytes": nbytes, "docs": ndocs,
+                              "bytes_per_token": nbytes / max(1, ntok),
+                              "unk_rate": float((arr == 1).sum()) / max(1, ntok)}
     json.dump(meta, open(os.path.join(out, "meta.json"), "w"), indent=1)
     print(json.dumps(meta, indent=1))
 
