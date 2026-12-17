@@ -6,7 +6,7 @@ script 0.2.  Defaults follow current practice for small models: no KL term (beta
 asymmetric clipping, truncated completions masked, 8 samples per prompt.
 
 Example (A100 80GB with vLLM colocated):
-  python -m training.grpo --model ckpt/sft/final --train $MM_DATA/math/mayek_math_train.jsonl \
+  python -m training.grpo --model ckpt/sft/final --train $MM_DATA/math/grpo_train.jsonl \
       --out ckpt/grpo --max-steps 500 --use-vllm
 """
 from __future__ import annotations
