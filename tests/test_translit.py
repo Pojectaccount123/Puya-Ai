@@ -42,3 +42,22 @@ def test_purity_and_graphemes():
 
 def test_normalize():
     assert normalize("ꯑꯁꯤ  ꯅꯤ।") == "ꯑꯁꯤ ꯅꯤ꯫"
+
+
+def test_legacy_repair():
+    from mayek.beng_repair import AuRestorer, repair
+
+    assert repair("মoিপুরগী") == "মণিপুরগী"
+    assert repair("প্রসিদেঃট") == "প্রসিদেন্ট"
+    assert repair("পে্রস") == "প্রেস"
+    assert repair("পাiর্ি") == "পার্টি"
+    assert repair("অার") == "আর"
+    from collections import Counter
+
+    au = AuRestorer(Counter({"থৌরম": 100, "মতেং": 50}))
+    assert au("থেরম মতেং") == "থৌরম মতেং"
+
+
+def test_ya_glide():
+    assert beng_to_mayek("মায়থিবা") == "ꯃꯥꯏꯊꯤꯕꯥ"
+    assert beng_to_mayek("য়াম্না") == "ꯌꯥꯝꯅꯥ"

@@ -42,7 +42,8 @@ CONS_MAP = {
     "য": S.YANG, "র": S.RAI, "ৰ": S.RAI, "ল": S.LAI, "ৱ": S.WAI,
     "শ": S.SAM, "ষ": S.SAM, "স": S.SAM, "হ": S.HUK,
 }
-NUKTA_MAP = {"ড": S.RAI, "ঢ": S.RAI, "য": S.YANG}  # ড় ঢ় য়
+YA_NUKTA = "y~"  # য়: /y/ before a vowel, the i-offglide of a diphthong in coda position
+NUKTA_MAP = {"ড": S.RAI, "ঢ": S.RAI, "য": YA_NUKTA}  # ড় ঢ় য়
 INDEP_VOWEL_MAP = {
     "অ": S.ATIYA, "আ": S.ATIYA + S.ANAP, "ই": S.I_, "ঈ": S.I_, "উ": S.UN, "ঊ": S.UN,
     "ঋ": S.RAI + S.INAP, "ঌ": S.LAI + S.INAP, "এ": S.ATIYA + S.YENAP, "ঐ": S.ATIYA + S.CHEINAP,
@@ -74,7 +75,7 @@ def _tokenize_word(w: str):
         elif ch in ("ড়", "ঢ়"):
             toks.append((C, S.RAI))
         elif ch == "য়":
-            toks.append((C, S.YANG))
+            toks.append((C, YA_NUKTA))
         elif ch in VSIGN_MAP:
             toks.append((V, VSIGN_MAP[ch]))
         elif ch == B_AU_LENGTH:
@@ -110,8 +111,17 @@ class Transliterator:
     digits : 'mayek' to convert Bengali/ASCII digits to Mayek digits, 'keep' to leave them.
     """
 
-    def __init__(self, lexicon: Counter | None = None, digits: str = "mayek", max_candidates: int = 64):
+    def __init__(
+        self,
+        lexicon: Counter | None = None,
+        digits: str = "mayek",
+        max_candidates: int = 64,
+        charlm=None,
+        charlm_margin: float = 2.0,
+    ):
         self.lexicon = lexicon
+        self.charlm = charlm
+        self.charlm_margin = charlm_margin
         self.digits = digits
         self.max_candidates = max_candidates
         self._cache: dict[str, str] = {}
@@ -136,6 +146,19 @@ class Transliterator:
         while i < n:
             kind, val = toks[i]
             nk = toks[i + 1][0] if i + 1 < n else None
+            if kind == C and val == YA_NUKTA:
+                prev_tok = toks[i - 1] if i > 0 else None
+                after_i = prev_tok is not None and prev_tok[0] == V and prev_tok[1] in (S.INAP, S.YENAP, S.CHEINAP)
+                if not word_start and prev_end in ("vowel", "cons") and nk != V and not after_i:
+                    # মায়থিবা -> ꯃꯥꯏꯊꯤꯕꯥ, হায় -> ꯍꯥꯏ
+                    amb.append(i)
+                    out.append(S.I_L if choices.get(i) == "ilonsum" else S.I_)
+                    prev_end = "coda"
+                    i += 1
+                    if nk == H:
+                        i += 1
+                    continue
+                val = S.YANG
             if kind == C:
                 if nk == V:
                     sign = toks[i + 1][1]
@@ -156,6 +179,16 @@ class Transliterator:
                             out.append(val + S.APUN_IYEK)
                             prev_end = None
                         elif val in S.TO_LONSUM and not (val == S.NGOU and prev_end == "cons"):
+                            # coda + onset (native: ꯂꯥꯛꯔꯒꯥ) vs onset cluster (loan: ꯑꯦꯄ꯭ꯔꯤꯜ) is
+                            # ambiguous before r/l/y/w; the lexicon decides when available
+                            if nxt_cons in (S.RAI, S.LAI, S.WAI) or nxt_cons == YA_NUKTA or nxt_cons == S.YANG:
+                                amb.append(i)
+                                if choices.get(i) == "apun":
+                                    out.append(val + S.APUN_IYEK)
+                                    prev_end = None
+                                    i += 2
+                                    word_start = False
+                                    continue
                             out.append(S.TO_LONSUM[val])
                             prev_end = "coda"
                         elif val == S.NGOU and prev_end == "cons":
@@ -204,7 +237,7 @@ class Transliterator:
                 if (
                     nk == C
                     and not word_start
-                    and prev_end == "vowel"
+                    and prev_end in ("vowel", "cons")
                     and val in S.TO_LONSUM
                     and val != S.I_
                 ):
@@ -278,27 +311,46 @@ class Transliterator:
         toks = _tokenize_word(w)
         base, amb = self._render(toks)
         best = base
-        if self.lexicon is not None and amb:
-            best_f = self.lexicon.get(base, 0)
+        if (self.lexicon is not None or self.charlm is not None) and amb:
+            lex = self.lexicon or {}
+            best_f = lex.get(base, 0)
+            lm_best = self.charlm.logprob(base) if self.charlm is not None else None
+            lm_choice, lm_choice_lp = base, lm_best
             opts_per_pos = []
             for p in amb:
-                opts_per_pos.append([(p, None), (p, "coda" if toks[p][0] == C else "ilonsum")])
+                if toks[p][0] == C and p + 1 < len(toks) and toks[p + 1][0] == H:
+                    alt = "apun"
+                elif toks[p][0] == C and toks[p][1] != YA_NUKTA:
+                    alt = "coda"
+                else:
+                    alt = "ilonsum"
+                opts_per_pos.append([(p, None), (p, alt)])
             for combo in itertools.islice(itertools.product(*opts_per_pos), self.max_candidates):
                 ch = {p: c for p, c in combo if c}
                 if not ch:
                     continue
                 cand, _ = self._render(toks, ch)
-                f = self.lexicon.get(cand, 0)
+                f = lex.get(cand, 0)
                 if f > best_f * 2 and f >= 3:  # need clear evidence to override the rules
                     best, best_f = cand, f
+                if self.charlm is not None:
+                    lp = self.charlm.logprob(cand)
+                    if lp > lm_choice_lp:
+                        lm_choice, lm_choice_lp = cand, lp
+            # exact lexicon evidence wins; otherwise trust the char LM only with a clear margin
+            if best == base and self.charlm is not None and lm_choice != base:
+                if lm_choice_lp - lm_best > self.charlm_margin:
+                    best = lm_choice
         if len(self._cache) < 2_000_000:
             self._cache[w] = best
         return best
 
     _BENG_RUN = re.compile("[\u0980-\u09FF]+")
 
+    _ZW = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+
     def __call__(self, text: str) -> str:
-        text = unicodedata.normalize("NFC", text)
+        text = self._ZW.sub("", unicodedata.normalize("NFC", text))
         out = self._BENG_RUN.sub(lambda m: self.word(m.group(0)), text)
         out = out.replace("\u0964", S.CHEIKHEI).replace("\u0965", S.CHEIKHEI)
         if self.digits == "mayek":
