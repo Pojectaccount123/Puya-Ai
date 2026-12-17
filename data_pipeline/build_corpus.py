@@ -35,7 +35,7 @@ from mayek.beng_repair import AuRestorer, has_font_garbage, repair  # noqa: E402
 from mayek.charlm import CharNgramLM  # noqa: E402
 from mayek.translit import Transliterator  # noqa: E402
 
-PIPELINE_VERSION = "corpus-v1"
+PIPELINE_VERSION = "corpus-v2"
 MM = os.environ.get("MM_DATA", "/home/user/mm_data")
 OUT = os.path.join(MM, "corpus")
 WORK = os.path.join(MM, "work")
