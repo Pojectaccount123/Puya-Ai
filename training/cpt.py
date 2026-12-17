@@ -32,7 +32,7 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 from torch.utils.data import Dataset, IterableDataset, get_worker_info
 
-DEFAULT_MIX = "native=0.30,translit=0.40,replay-en=0.20,replay-math=0.10"
+DEFAULT_MIX = "native=0.20,translit=0.48,bridge=0.02,replay-en=0.20,replay-math=0.10"
 
 
 def parse_mix(s: str) -> dict[str, float]:

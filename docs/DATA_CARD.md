@@ -52,6 +52,14 @@ Known issues:
   text should not exceed native text cannot be met, so native data is upsampled instead (see the
   Track B ablations).
 
+### Bridge documents (`data_pipeline/build_bridge.py`)
+
+Train-split Manipuri Wikipedia articles that have an English interlanguage link are paired with the
+lead section of the English article, Mayek first or English first. This gives 1,061 documents,
+2.68M characters and 0.68M tokens, all CC-BY-SA-4.0. The pairs are comparable documents, not
+translations. They are used as a small "bridge" stream (2%) in continued pretraining so the model
+links the two languages.
+
 ## 2. Tokenizer extension data
 
 The continued-BPE merges in `tokenizer/extend.py` are learned on the corpus v1 train split: native

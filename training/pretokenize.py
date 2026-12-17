@@ -7,6 +7,7 @@ documents separated by the tokenizer's end-of-text token.  Streams:
   translit-train / translit-val   Bengali-script Manipuri transliterated to Mayek (corpus v1)
   replay-en-train / -val          FineWeb-Edu sample (keeps English knowledge; counters forgetting)
   replay-math-train / -val        FineMath-4plus (keeps math ability, which the reasoning stage needs)
+  bridge-train                    Manipuri<->English Wikipedia document pairs (data_pipeline/build_bridge.py)
 
 meta.json records tokens, bytes and docs per stream; bytes let training report bits-per-byte.
 
@@ -82,6 +83,8 @@ def main():
     ap.add_argument("--replay-math-tokens", type=float, default=30e6)
     ap.add_argument("--replay-val-docs", type=int, default=500)
     ap.add_argument("--no-nc", action="store_true", help="exclude non-commercial sources")
+    ap.add_argument("--streams", nargs="*", default=["native", "translit", "bridge", "replay-en", "replay-math"],
+                    help="which streams to (re)build; others already in meta.json are kept")
     ap.add_argument("--push", default=None, help="private HF dataset repo id to upload to")
     args = ap.parse_args()
     from transformers import AutoTokenizer
@@ -93,22 +96,29 @@ def main():
         eos = tok.eos_token_id
     os.makedirs(args.out, exist_ok=True)
     meta = {"tokenizer": args.tokenizer, "eos_id": int(eos), "vocab_rows": None, "streams": {}}
+    mp = os.path.join(args.out, "meta.json")
+    if os.path.exists(mp):
+        meta["streams"] = json.load(open(mp))["streams"]
     ext = os.path.join(args.tokenizer, "mayek_extension.json")
     if os.path.exists(ext):
         e = json.load(open(ext))
         meta["vocab_rows"] = e["new_vocab_rows"]
         meta["first_new_id"] = e["first_new_id"]
 
-    for cat in ("native", "translit"):
-        for split in ("train", "val"):
+    for cat in ("native", "translit", "bridge"):
+        if cat not in args.streams:
+            continue
+        for split in (("train",) if cat == "bridge" else ("train", "val")):
             docs = load_docs(split, cat, include_nc=not args.no_nc)
+            if not docs:
+                continue
             w = StreamWriter(os.path.join(args.out, f"{cat}-{split}.bin"), eos)
             encode_docs(rust, docs, w)
             meta["streams"][f"{cat}-{split}"] = w.close()
             print(cat, split, meta["streams"][f"{cat}-{split}"], flush=True)
 
     for name, budget in (("replay-en", args.replay_en_tokens), ("replay-math", args.replay_math_tokens)):
-        if budget <= 0:
+        if budget <= 0 or name not in args.streams:
             continue
         repo, files = REPLAY[name]
         it = iter_replay_docs(repo, files)
