@@ -8,8 +8,9 @@ Tasks
              surface statistics does not ("does it read Mayek" perturbation test)
   mt_en2mni  English -> Meetei Mayek, 4-shot (FLORES dev demos), greedy; chrF++ on
              FLORES+ devtest (gold: expert transliteration of mni_Beng; falls back to silver when
-             FLORES+ is not downloaded), SMOL (gold, written in Mayek) and the BPCC held-out pairs
-             (human translations), raw and after orthographic normalization
+             FLORES+ is not downloaded), SMOL (gold, written in Mayek), the BPCC held-out pairs
+             (human translations) and, when downloaded, IN22-Gen / IN22-Conv (gated; expert
+             translations written in Mayek), raw and after orthographic normalization
              (mayek/orthography.py); script_ok = share of outputs that are mostly Meetei Mayek
   mt_mni2en  Meetei Mayek -> English, same data
   math       GSM8K translated to Mayek (data_pipeline/build_math.py), chat format with reasoning,
@@ -148,6 +149,9 @@ def task_mt(lm: LM, direction: str, limit=None, chat=False, batch=8):
     bp = os.path.join(MM, "parallel", "bpcc_test.jsonl")
     if os.path.exists(bp):
         sets.append(("bpcc", [{"en": r["en"], "mni_mtei": r["mni"]} for r in map(json.loads, open(bp, encoding="utf-8"))]))
+    for name in ("in22_gen", "in22_conv"):  # gated (ai4bharat/IN22-*), gold Mayek; see bench/build_eval_sets.py
+        if os.path.exists(os.path.join(MM, "bench", f"{name}.jsonl")):
+            sets.append((name.replace("_", ""), jl(f"{name}.jsonl")))
     for set_name, rows in sets:
         rows = rows[:limit]
         if chat:

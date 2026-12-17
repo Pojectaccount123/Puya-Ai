@@ -5,6 +5,8 @@ Sources (all openly downloadable):
   SIB-200 mni_Beng topic classification (Davlan/sib200, CC-BY-SA-4.0): 701 / 99 / 204
   XorQA-In mni (google/IndicGenBench_xorqa_in): Manipuri questions over English passages
   SMOL smolsent en<->mni-Mtei (google/smol, CC-BY-4.0): 863 pairs written natively in Mayek (gold)
+  IN22-Gen / IN22-Conv en<->mni_Mtei (ai4bharat, gated, CC-BY-4.0): 1024 / 1503 expert translations
+    written in Mayek (gold), when downloaded to $MM_DATA/raw/ai4bharat__IN22/{gen,conv}/
 
 The Manipuri side is published in Bengali script; it is converted with the same repair +
 transliteration pipeline as the corpus (*silver* Mayek, field `mni_mtei_silver`).  When the gated
@@ -14,7 +16,7 @@ devtest is a manual transliteration of mni_Beng, dev an independent translation 
 
 Also writes plain-text copies to $MM_DATA/eval_sets/ so corpus building decontaminates against them.
 
-Output: $MM_DATA/bench/{flores_dev,flores_devtest,sib200_*,xorqa_dev,xorqa_test,smol}.jsonl
+Output: $MM_DATA/bench/{flores_dev,flores_devtest,sib200_*,xorqa_dev,xorqa_test,smol,in22_gen,in22_conv}.jsonl
 """
 from __future__ import annotations
 
@@ -80,6 +82,58 @@ def flores_plus_gold():
     return gold
 
 
+def _en_words(t: str) -> list[str]:
+    import re
+
+    return re.findall(r"[a-z0-9']+", t.lower())
+
+
+def bpcc_overlap(rows: list[dict], n: int = 8) -> set[str]:
+    """Ids of rows whose English sentence (or one of its word 8-grams) is in the BPCC train split.
+    build_parallel.py drops such pairs when it is re-run after this script; until then the overlapping
+    benchmark items are left out instead."""
+    p = os.path.join(MM, "parallel", "bpcc_train.jsonl")
+    if not os.path.exists(p):
+        return set()
+    sents, grams = set(), set()
+    for r in map(json.loads, open(p, encoding="utf-8")):
+        w = _en_words(r["en"])
+        sents.add(" ".join(w))
+        grams.update(" ".join(w[i:i + n]) for i in range(len(w) - n + 1))
+    hit = set()
+    for r in rows:
+        w = _en_words(r["en"])
+        if " ".join(w) in sents or any(" ".join(w[i:i + n]) in grams for i in range(len(w) - n + 1)):
+            hit.add(r["id"])
+    return hit
+
+
+def in22() -> dict:
+    """IN22-Gen / IN22-Conv (gold Mayek); returns the plain Mayek lines per set for decontamination
+    (all items, also those left out of the benchmark because they overlap BPCC train)."""
+    import pyarrow.parquet as pq
+
+    plain = {}
+    for name in ("gen", "conv"):
+        p = os.path.join(MM, "raw", "ai4bharat__IN22", name, "data", "train-00000-of-00001.parquet")
+        if not os.path.exists(p):
+            continue
+        t = pq.read_table(p).to_pylist()
+        rows = [{"id": f"in22{name}-{i}", "en": r["eng_Latn"], "mni_mtei": r["mni_Mtei"], "domain": r.get("domain")}
+                for i, r in enumerate(t)]
+        plain[f"in22_{name}"] = [r["mni_mtei"] for r in rows]
+        hit = bpcc_overlap(rows)
+        write_jsonl(f"in22_{name}", [r for r in rows if r["id"] not in hit])
+        print(f"  in22_{name}: {len(rows) - len(hit)} of {len(rows)} (left out, English in BPCC train: {len(hit)})")
+    return plain
+
+
+def write_plain(plain: dict):
+    for name, lines in plain.items():
+        with open(os.path.join(EVS, f"{name}_mni_mtei.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(l.replace("\n", " ") for l in lines) + "\n")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(EVS, exist_ok=True)
@@ -138,9 +192,8 @@ def main():
                 for r in map(json.loads, open(smol, encoding="utf-8"))]
         write_jsonl("smol", rows)
 
-    for name, lines in plain.items():
-        with open(os.path.join(EVS, f"{name}_mni_mtei.txt"), "w", encoding="utf-8") as f:
-            f.write("\n".join(l.replace("\n", " ") for l in lines) + "\n")
+    plain.update(in22())
+    write_plain(plain)
 
 
 if __name__ == "__main__":

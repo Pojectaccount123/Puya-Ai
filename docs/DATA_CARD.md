@@ -195,6 +195,8 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 | SIB-200 topic classification | 701 / 99 / 204 | gold for 660 / 93 / 198 sentences (FLORES+ matched by English), silver for the rest | CC-BY-SA-4.0 |
 | XorQA-In `mni` | 498 / 532 | silver questions (transliterated); English passages | CC-BY-SA-4.0 |
 | BPCC en↔mni_Mtei held-out | 558 pairs | human translation | CC-BY-4.0 / CC0 |
+| IN22-Gen en↔mni_Mtei | 1,008 of 1,024 | **gold**: expert translation written in Mayek (13 domains) | CC-BY-4.0 (gated) |
+| IN22-Conv en↔mni_Mtei | 1,502 of 1,503 | **gold**: expert translation of conversations (16 domains) written in Mayek | CC-BY-4.0 (gated) |
 | GSM8K-mni test | 1,179 of 1,319 | machine-translated with IndicTrans2 1B (fp32, beam 4), sentence by sentence; a problem is kept only if every number survives (by value; 2–10 may be Manipuri number words, fraction parts must stay digits). The 140 dropped problems lost a number in translation; they are about as long as the rest (48 vs 46 English words) but hold more numbers (5.0 vs 3.5), so the kept set leans slightly towards problems with fewer quantities. Needs human spot checks | MIT |
 
 Every FLORES and SIB row also keeps the silver transliteration (`mni_mtei_silver`).
@@ -203,14 +205,19 @@ Decontamination: word 8-grams of every set above, gold and silver, are removed f
 parallel data and the SFT data. A check of the corpus against the FLORES, SIB and XorQA sets found
 **zero** overlapping 8-grams among 25,254.
 
+IN22 was unlocked after corpus v3 was built. A check of the existing data against it found no
+overlap in the monolingual corpus, but 17 IN22 English sentences (16 Gen, 1 Conv) are also in the
+BPCC train split, with an independent Mayek translation. Those 17 items are left out of the
+benchmark (`bench/build_eval_sets.py`), so the BPCC-derived data (parallel stream, Track B data)
+need not be rebuilt; a later run of `build_parallel.py` drops the pairs instead. SFT v3 is built
+after IN22 and is decontaminated against it.
+
 ## 5. Still gated
 
-* `ai4bharat/IN22-Gen`, `ai4bharat/IN22-Conv`: CC-BY-4.0 en↔mni_Mtei test sets (accept their terms
-  on Hugging Face to add them to MayekBench).
 * `DayanandaThokchom/english-TO-meitei-mayek`: access was not granted.
 
-FLORES+, BPCC, the joyson117 corpora and the IndicTrans2 models were unlocked and are used as
-described above.
+FLORES+, IN22, BPCC, the joyson117 corpora and the IndicTrans2 models were unlocked and are used
+as described above.
 
 ## 6. Checked and not used
 
