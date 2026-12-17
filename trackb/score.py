@@ -27,6 +27,8 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from trackb.model import Config, MayekLM  # noqa: E402
 
+BF16 = False  # bf16 autocast (AMX CPUs): ~2-3x faster, bits/byte within ~0.005
+
 
 def load_scorer(run_dir: str, data_dir: str):
     st = torch.load(os.path.join(run_dir, "model.pt"), map_location="cpu")
@@ -77,7 +79,8 @@ def score_texts(model, rust, to_compact, texts, seq: int = 512, batch_tokens: in
             t = torch.tensor(w)
             x[r, : len(w) - 1] = t[:-1]
             y[r, : len(w) - 1] = t[1:]
-        logits = model(x)
+        with torch.autocast("cpu", dtype=torch.bfloat16, enabled=BF16):
+            logits = model(x)
         loss = F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), y.reshape(-1), ignore_index=-100,
                                reduction="none").view(len(grp), L)
         per = loss.sum(1).numpy()
@@ -98,9 +101,12 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--chunk", type=int, default=4000, help="documents per scoring call")
+    ap.add_argument("--bf16", action="store_true", help="bf16 autocast for the forward pass")
     ap.add_argument("--sample", type=float, default=1.0, help="score a random fraction of the documents")
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
+    global BF16
+    BF16 = args.bf16
     import pyarrow as pa
     import pyarrow.parquet as pq
 

@@ -131,3 +131,11 @@ check of the corpus against the FLORES, SIB and XorQA sets found **zero** overla
   instruction data be translated on CPU.
 * Also: `helloboyn/flores-devtest-1012-manipuri-mni_Mtei`, `speed-tb/meetei`,
   `DayanandaThokchom/english-TO-meitei-mayek`.
+
+## 6. Checked and not used
+
+* `MaLA-LM/mala-monolingual-{split,filter}` `mni_Mtei` (ODC-By): Manipuri Wikipedia/Incubator pages;
+  after deduplication against the native corpus only 0.13M new Mayek characters, mostly page markup.
+* `cis-lmu/Glot500`: no Manipuri subset.
+* `ai4bharat/sangraha`: only the verified Bengali-script `mni` part exists (used).
+* CrossSum `mni`: transliterated English, not Manipuri.
