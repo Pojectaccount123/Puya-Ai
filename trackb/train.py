@@ -38,32 +38,54 @@ def split_docs(arr):
     return list(zip(starts, ends + 1))
 
 
+def doc_bounds(arr):
+    """(starts, ends) of the documents in a stream; every document ends with <eos> = 0."""
+    if arr is None:
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    ends = np.nonzero(arr == 0)[0] + 1
+    return np.concatenate([[0], ends[:-1]]).astype(np.int64), ends.astype(np.int64)
+
+
 class MixSampler:
-    """Infinite stream of training tokens: shuffled documents, native repeated k times per epoch."""
+    """Infinite stream of training tokens: shuffled documents, native repeated k times per epoch.
+
+    An epoch is only an index permutation (source id, doc id); tokens are gathered per batch and
+    stay in the streams' compact dtype, so memory stays at the size of the streams themselves.
+    """
 
     def __init__(self, native, translit, native_epochs: float, seed: int = 0):
-        self.native, self.translit = native, translit
-        self.nd = split_docs(native) if native is not None else []
-        self.td = split_docs(translit) if translit is not None else []
+        self.src = (translit, native)
+        self.bounds = (doc_bounds(translit), doc_bounds(native))
+        if len(self.bounds[0][0]) + len(self.bounds[1][0]) == 0:
+            raise ValueError("no training documents")
         self.k = native_epochs
         self.rng = np.random.default_rng(seed)
+        self.order = None
+        self.pos = 0
         self.buf = np.zeros(0, dtype=np.int64)
         self.epoch = 0
 
-    def _epoch_tokens(self):
-        items = [("t", s, e) for s, e in self.td]
+    def _new_epoch(self):
+        nt, nn = len(self.bounds[0][0]), len(self.bounds[1][0])
         reps = int(math.floor(self.k)) + (1 if self.rng.random() < self.k - math.floor(self.k) else 0)
-        for _ in range(reps):
-            items += [("n", s, e) for s, e in self.nd]
-        self.rng.shuffle(items)
-        parts = [(self.native if src == "n" else self.translit)[s:e] for src, s, e in items]
+        src = np.concatenate([np.zeros(nt, dtype=np.uint8), np.ones(nn * reps, dtype=np.uint8)])
+        idx = np.concatenate([np.arange(nt, dtype=np.int32), np.tile(np.arange(nn, dtype=np.int32), reps)])
+        perm = self.rng.permutation(src.size)
+        self.order, self.pos = (src[perm], idx[perm]), 0
         self.epoch += 1
-        return np.concatenate(parts).astype(np.int64) if parts else np.zeros(0, dtype=np.int64)
 
     def take(self, n):
-        while self.buf.size < n:
-            self.buf = np.concatenate([self.buf, self._epoch_tokens()])
-        out, self.buf = self.buf[:n], self.buf[n:]
+        parts, have = [self.buf], self.buf.size
+        while have < n:
+            if self.order is None or self.pos >= self.order[0].size:
+                self._new_epoch()
+            s, i = self.order[0][self.pos], self.order[1][self.pos]
+            self.pos += 1
+            seg = self.src[s][self.bounds[s][0][i]:self.bounds[s][1][i]]
+            parts.append(seg)
+            have += seg.size
+        allt = np.concatenate([p.astype(np.int64) for p in parts])
+        out, self.buf = allt[:n], allt[n:]
         return out
 
 
