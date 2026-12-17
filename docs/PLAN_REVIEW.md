@@ -125,8 +125,8 @@ We measured that rule on about 1M native Mayek words: ꯪ follows a bare consona
 of 19,423, and ꯡ follows a vowel sign 212,906 times out of 213,056.
 
 `mayek/translit.py` encodes these rules and can optionally rerank ambiguous spellings against a
-native Mayek lexicon. It will be scored with character error rate (CER) on FLORES+ (official
-`mni_Beng` → `mni_Mtei`); see `results/`.
+Mayek word lexicon. Against the expert FLORES+ `mni_Mtei` transliteration of `mni_Beng`, the rules
+alone reach 3.6% CER (`results/translit_gold_flores.json`); see §1.10 for which lexicon to use.
 
 ### 1.7 Orthography is not one standard, and that matters for evaluation
 
@@ -199,6 +199,36 @@ idea, §6).
   `data_pipeline/translate_llm.py`. Every translation is checked for preserved numbers and for
   Mayek script.
 
+### 1.10 Added after the gated data was unlocked
+
+* **Three human Mayek references, three conventions.** FLORES+ devtest `mni_Mtei` was
+  transliterated by experts from `mni_Beng` and follows the Bengali spelling. BPCC (1.56M words),
+  SMOL and FLORES+ dev were written directly in Mayek by professional translators, and they agree
+  with each other: they drop the final -ꯥ (ꯑꯃ 16,003 vs ꯑꯃꯥ 1,037 in BPCC) and write lonsum before
+  suffixes (ꯃꯇꯝꯗ). Web Mayek (Wikipedia, IndicCorp) often matches naive character-by-character
+  Bengali conversion (ꯃꯇꯃꯗꯥ 941 vs ꯃꯇꯝꯗꯥ 54 in Wikipedia). The plan treated "native" web text as
+  the standard. It is not one.
+* **Decision: transliterate into the professional convention.** The reranking lexicon is built from
+  BPCC's human translations. Measured CER, from the web lexicon to the BPCC lexicon:
+  * SMOL round trip: 2.79% → 0.60%.
+  * FLORES+ held-out: 4.65% → 4.56%.
+  * FLORES+ dev word error: 57% → 46%.
+
+  The cost is on round trips through web text (2.13% → 2.75%). Mixing the two lexicons was worse
+  than either alone. Parallel data and IndicTrans2 translations use the same convention, so the
+  whole training mix now spells words one way. Details: `docs/DATA_CARD.md` §1.1.
+* **Scarcity ablation settles the mixing rule.** In small from-scratch models, 0.5M native tokens
+  repeated about 37 times collapse: held-out native bits/byte goes 0.74 → 1.08 during training.
+  The same native tokens mixed with transliterated text end at 0.72. Native data is now capped at
+  about 4-5 epochs (CPT mix: 10% native over 200M tokens), and transliterated and parallel text
+  fill the budget (`results/trackb_ablations.md`).
+* **Mined parallel data needs alignment checks.** The PIB/PMI en-mni corpus (497K pairs) is mined,
+  and 3 of 8 sampled pairs were misaligned. Only its Manipuri side is used, as monolingual text.
+  BPCC's human pairs (115K after cleaning) are the parallel data.
+* **IndicTrans2 1B runs on CPU** (about 0.5 sentences/s with 3 threads, beam 4, fp32, 7.3 GB RAM, while sharing the CPU). It
+  translates the GSM8K test set into Mayek here, so no GPU or paid teacher is needed for evaluation
+  data.
+
 ## 2. What the plan gets right (keep)
 
 Several parts of the plan should stay as they are:
@@ -215,7 +245,7 @@ Several parts of the plan should stay as they are:
 
 | # | Where | What | Status |
 |---|---|---|---|
-| 0 | CPU (this repo) | Data collection with provenance, transliterator + CER, cleaned/tagged corpus, tokenizer extension, MayekBench v0, from‑scratch small models (Track B), pipeline scripts tested end‑to‑end on tiny models | corpus v2, tokenizer v2, eval sets, CPT/SFT/GRPO scripts done; transliterator round-trip CER 1.5% (native) / 2.0% (SMOL); ablations running; human-reference CER blocked on gated FLORES+ |
+| 0 | CPU (this repo) | Data collection with provenance, transliterator + CER, cleaned/tagged corpus, tokenizer extension, MayekBench v0, from‑scratch small models (Track B), pipeline scripts tested end‑to‑end on tiny models | corpus v3 (with BPCC parallel), tokenizer v3, gold FLORES+ eval, SFT v2, CPT/SFT/GRPO scripts done; transliterator 3.6-4.6% CER vs expert gold; ablations done; final small model training; GSM8K-mni test being translated |
 | 1 | GPU, about 1 hour | Baselines: Sarvam‑30B, Qwen3.5‑2B/4B, Gemma‑4‑E4B on MayekBench v0 | `bench/run_bench.py`, `bench/lm_bpb.py` |
 | 2 | GPU, about 6–8 h A100 (2.5 h for the 0.8B pilot) | Qwen3.5‑2B‑Base + 16K Mayek tokens: Stage‑1 embeddings, then full‑parameter CPT (200M tokens, 30% English/math replay) | `training/cpt.py`, `notebooks/mayek_gpu_pipeline.ipynb` |
 | 3 | GPU, about 2 h | SFT R1 (Mayek instructions) + R2 (Mayek question → English reasoning → Mayek answer) | data built here |
