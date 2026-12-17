@@ -7,9 +7,10 @@ Tasks
              a model that really reads Mayek drops towards chance (1/7); one that guesses from
              surface statistics does not ("does it read Mayek" perturbation test)
   mt_en2mni  English -> Meetei Mayek, 4-shot (FLORES dev demos), greedy; chrF++ on
-             FLORES devtest (silver Mayek refs) and SMOL (gold Mayek refs), raw and after
-             orthographic normalization (mayek/orthography.py); script_ok = share of outputs that
-             are mostly Meetei Mayek
+             FLORES+ devtest (gold: expert transliteration of mni_Beng; falls back to silver when
+             FLORES+ is not downloaded), SMOL (gold, written in Mayek) and the BPCC held-out pairs
+             (human translations), raw and after orthographic normalization
+             (mayek/orthography.py); script_ok = share of outputs that are mostly Meetei Mayek
   mt_mni2en  Meetei Mayek -> English, same data
   math       GSM8K translated to Mayek (data_pipeline/build_math.py), chat format with reasoning,
              accuracy of the \\boxed{} answer (chat / SFT models only)
@@ -143,7 +144,11 @@ def task_mt(lm: LM, direction: str, limit=None, chat=False, batch=8):
     src_k, tgt_k = ("en", "mni_mtei") if direction == "en2mni" else ("mni_mtei", "en")
     names = {"en": "English", "mni_mtei": "Manipuri (Meetei Mayek)"}
     res = {}
-    for set_name, rows in (("flores", jl("flores_devtest.jsonl")), ("smol", jl("smol.jsonl"))):
+    sets = [("flores", jl("flores_devtest.jsonl")), ("smol", jl("smol.jsonl"))]
+    bp = os.path.join(MM, "parallel", "bpcc_test.jsonl")
+    if os.path.exists(bp):
+        sets.append(("bpcc", [{"en": r["en"], "mni_mtei": r["mni"]} for r in map(json.loads, open(bp, encoding="utf-8"))]))
+    for set_name, rows in sets:
         rows = rows[:limit]
         if chat:
             instr = f"Translate the following {names[src_k]} text into {names[tgt_k]}. Output only the translation."

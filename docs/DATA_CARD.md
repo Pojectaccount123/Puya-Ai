@@ -4,7 +4,7 @@ This card covers every dataset this project downloads, builds or evaluates on. R
 stored in the repository: it lives under `$MM_DATA` (default `/home/user/mm_data`) and is rebuilt by
 the scripts named below.
 
-## 1. Pretraining corpus v2 (`data_pipeline/build_corpus.py`)
+## 1. Pretraining corpus v3 (`data_pipeline/build_corpus.py`)
 
 The pipeline runs these steps in order:
 
@@ -15,7 +15,8 @@ The pipeline runs these steps in order:
 3. Line filtering: at least 2 Mayek words, Mayek purity at least 0.6, and lines that are mostly URLs
    are dropped.
 4. Exact line deduplication across the whole corpus, native sources first.
-5. Decontamination against word 8-grams of every evaluation set (§4).
+5. Decontamination against word 8-grams of every evaluation set (§4), including the gold FLORES+
+   `mni_Mtei` references.
 6. Document-hash split: 99% train, 0.5% val, 0.5% test.
 
 | source | category | license | docs out | train chars |
@@ -27,19 +28,29 @@ The pipeline runs these steps in order:
 | FineWeb-2 `mni_Mtei` (filtered-out split, re-cleaned) | native | ODC-By-1.0 | 2,756 | 1.62M |
 | ManipuriGPT-Corpus v1.1, Mayek part | native | **non-commercial** (inherits CC-BY-NC) | 92,838 | 7.23M |
 | ManipuriGPT-Corpus v1.0, Mayek part | native | **CC-BY-NC-4.0** | 1,817 | 0.14M |
-| MWirelabs Meitei monolingual | translit | CC-BY-SA-4.0 | 1,408,110 | 209.74M |
-| HPLT 2.0 `mni_Beng` | translit | CC0-1.0 | 2,465 | 8.14M |
-| FineWeb-2 `mni_Beng` | translit | ODC-By-1.0 | 2,431 | 6.68M |
-| ManipuriGPT-Corpus v1.1, Bengali part | translit | **non-commercial** | 39,769 | 5.55M |
-| Sangraha verified `mni` | translit | CC-BY-4.0 | 877 | 3.55M |
-| MADLAD-400 `mni` clean + noisy | translit | ODC-By-1.0 | 1,026 | 5.07M |
+| MWirelabs Meitei monolingual | translit | CC-BY-SA-4.0 | 1,407,579 | 209.36M |
+| joyson117 Manipuri monolingual, sets 1-2 (new in v3) | translit | MIT | 149,043 | 131.11M |
+| HPLT 2.0 `mni_Beng` | translit | CC0-1.0 | 2,466 | 8.13M |
+| FineWeb-2 `mni_Beng` | translit | ODC-By-1.0 | 2,432 | 6.67M |
+| ManipuriGPT-Corpus v1.1, Bengali part | translit | **non-commercial** | 39,759 | 5.54M |
+| Sangraha verified `mni` | translit | CC-BY-4.0 | 877 | 3.54M |
+| MADLAD-400 `mni` clean + noisy | translit | ODC-By-1.0 | 1,026 | 5.06M |
+| BPCC en↔mni_Mtei, human translations (§1.2) | parallel | CC-BY-4.0 / CC0 | 7,182 | 9.94M Mayek |
 
 Totals: native 14.09M train characters, of which about 6.7M are commercially usable;
-transliterated 238.7M train characters. Full per-source counts are in
-`results/corpus_v2_stats.json`. Corpus v2 differs from v1 only in the transliterator (§1.1): about
-5% of transliterated words changed, and the share of transliterated word tokens found in the native
-lexicon rose by 0.7-1.0 points in every source. Pass `--no-nc` to every builder to produce a commercially clean
-corpus.
+transliterated 369.4M train characters; parallel 9.94M Mayek characters (114,898 sentence pairs).
+Full per-source counts are in `results/corpus_v3_stats.json`.
+
+Changes from v2:
+
+* Transliterator v3 (§1.1), validated against gold FLORES+ transliterations.
+* joyson117 sets 1-2 (news text, Bengali script): 416K documents, of which 149K survive cross-corpus
+  line deduplication and the length filter, adding 131M characters. Set 3 is not used; its card
+  says it was converted from legacy glyph fonts and is of low quality.
+* BPCC human parallel data as a separate `parallel` category.
+* Decontamination now also covers gold FLORES+ `mni_Mtei`.
+
+Pass `--no-nc` to every builder to produce a commercially clean corpus.
 
 Known issues:
 
@@ -49,30 +60,85 @@ Known issues:
 * Transliterated text follows one spelling convention except where the native lexicon gives clear
   (2x) evidence for another spelling of the same word, while native writers use several. Treat
   transliterated text as useful but stylistically narrow.
-* There is no human-verified CER for the transliterator yet. It needs the gated FLORES+ `mni_Mtei`.
-  The round-trip proxy is in §1.1.
-* The native-to-transliterated ratio is about 1:17. The original plan's rule that transliterated
+* Transliterator CER against human transliteration is about 4.7% (word error 26%; §1.1). Most word
+  errors are spelling variants that native writers also use, but transliterated text is still
+  noisier than native text.
+* The native-to-transliterated ratio is about 1:26. The original plan's rule that transliterated
   text should not exceed native text cannot be met, so native data is upsampled instead (see the
   Track B ablations).
 
-### 1.1 Transliterator round-trip evaluation (`bench/translit_roundtrip.py`)
+### 1.1 Transliterator accuracy (`bench/translit_gold.py`, `bench/translit_roundtrip.py`)
 
-Native Mayek text is mapped to Bengali-script Manipuri as it is normally printed (`mayek/reverse.py`)
-and transliterated back. The error rate measures the decisions Bengali script leaves implicit (coda
-vs. onset, lonsum vs. apun, ꯏ vs. ꯢ vs. ꯌ, NUNG vs. NGOU LONSUM, final -ꯥ). "Normalized" ignores
-ꯢ/ꯏ and the optional final -ꯥ after suffix consonants, both of which native writers vary on.
+Bengali script leaves several Mayek decisions implicit: coda vs. onset (lonsum vs. full letter),
+final -ꯥ, ꯎ vs. ꯑꯣ for ও, ꯏ vs. ꯌ for the glide য়, NUNG vs. NGOU LONSUM. The rules make a default
+choice; a word-frequency lexicon and a character 6-gram LM may override it per word (only with 2x
+lexicon evidence, or a clear LM margin).
 
-| set | v1 CER / WER | v2 CER / WER | v2 normalized CER / WER |
-|---|---:|---:|---:|
-| native test split (577 docs) | 2.16 / 12.82 | 1.52 / 8.84 | 0.77 / 4.36 |
-| SMOL (863 gold sentences) | 2.99 / 17.55 | 2.01 / 12.15 | 0.74 / 4.16 |
+Three human references exist, and they follow different conventions:
 
-v2 changes, each decided from native word counts: the glide য় after a vowel may become ꯌ when the
-lexicon prefers it (ꯃꯈꯣꯌꯅꯥ 1,126 vs ꯃꯈꯣꯏꯅꯥ 111); ং after independent ꯏ/ꯎ is NUNG (ꯏꯪ 7,189 vs
-ꯏꯡ 159 tokens); word-final -া after a lonsum-capable consonant may be dropped when the lexicon
-prefers it (ꯍꯥꯏꯅ 2,440 vs ꯍꯥꯏꯅꯥ 402). Remaining errors are mostly words that native text spells
-both ways (ꯑꯃ / ꯑꯃꯥ). This is a proxy: the reverse mapping is ours, so it cannot catch errors
-the two directions share.
+* **FLORES+ devtest `mni_Mtei`**: a manual transliteration of `mni_Beng` by experts, fully checked by a
+  second annotator. It follows the Bengali spelling closely (keeps most final -ꯥ, ꯍꯦꯟꯅꯥ, ꯊꯣꯛꯄꯥ).
+* **Professional writing directly in Mayek**: BPCC (1.56M words), SMOL and FLORES+ dev are three
+  independent sources and agree with each other: ꯃꯇꯝꯗ, ꯑꯃ, ꯍꯥꯏꯅ, ꯂꯩꯕ, ꯑꯁꯤꯗ, ꯍꯦꯟꯅ, ꯊꯣꯛꯄ.
+* **Web Mayek** (Wikipedia, IndicCorp, FineWeb-2) is mixed. Much of it matches naive character-level
+  Bengali→Mayek conversion: ꯃꯇꯃꯗꯥ 941 vs ꯃꯇꯝꯗꯥ 54, ꯐꯥꯑꯣꯕꯥ 393 vs ꯐꯥꯎꯕꯥ 24, ꯃꯈꯣꯌꯅꯥ 472 vs ꯃꯈꯣꯏꯅꯥ 40
+  in Wikipedia.
+
+CER / WER in % (`results/translit_lexicon_source.json`). The FLORES+ devtest is split into a half
+used for decisions and a held-out half. Round trips map Mayek to Bengali as it is normally printed
+(`mayek/reverse.py`, no word-internal hasanta) and back.
+
+| reranking lexicon | FLORES+ tune | FLORES+ held-out | SMOL round trip | web native round trip |
+|---|---:|---:|---:|---:|
+| none (rules only) | 3.64 / 20.4 | 3.58 / 20.2 | 5.23 / 26.7 | 4.47 / 23.4 |
+| web native Mayek | 4.30 / 24.9 | 4.65 / 26.2 | 2.79 / 16.2 | 2.13 / 12.0 |
+| **BPCC professional Mayek (used)** | 4.23 / 25.6 | 4.56 / 27.2 | **0.60 / 3.4** | 2.75 / 15.3 |
+| transliterator v2, web lexicon | 4.71 / 27.2 | 4.99 / 27.9 | 3.15 / 17.8 | 2.07 / 11.6 |
+
+On FLORES+ dev, the independent professional translation, the wording differs from `mni_Beng`, so
+only shared words can match. There, word error falls from 57.3% with the web lexicon to 46.3% with
+the BPCC lexicon (CER 21.2 → 18.5; `results/translit_gold_flores.json`).
+
+Corpus v3 uses the BPCC lexicon. It reproduces the convention of professional Mayek writing, which
+the parallel data and the IndicTrans2 translations (math, SFT) also use, so the whole training mix
+spells words one way. It is also slightly better than the web lexicon on the FLORES+ gold. Adding
+web counts to BPCC counts made every reference except web text worse (`tune_only` in the JSON).
+Dropping final -ꯥ after every consonant (`noaa_all`) was also worse everywhere.
+
+Consequence for evaluation: FLORES+ devtest references follow Bengali spelling, so chrF against them
+penalizes any system that writes the professional convention. MayekBench reports chrF on
+orthography-normalized text as well (`mayek/orthography.py`: ꯢ/ꯏ and optional final -ꯥ ignored).
+
+v3 rule changes (each tested one at a time on the FLORES+ tune half and both round trips):
+right-to-left (C)V(C) syllable parse for coda choice, with the consonant after a word-initial ꯑ kept
+as an onset (ꯑ + full consonant 92.7K vs ꯑ + lonsum 1.3K in native text); ও after a vowel becomes
+ꯎ, with ꯑꯣ as a lexicon alternative; ব-phala may be ꯋ.
+
+### 1.2 Parallel data (`data_pipeline/build_parallel.py`)
+
+BPCC (AI4Bharat) human translations into Meetei Mayek. The seed subsets (BPCC-H Wiki and Daily, three
+releases) are CC-BY-4.0, and ILCI is CC0.
+
+1. Pairs are deduplicated on the English side; the newest release wins.
+2. Pairs are dropped when English is under 8 characters, Mayek is under 6, or Mayek purity is
+   under 0.6 (2,622 dropped).
+3. Pairs that touch any evaluation set are dropped (141): exact English sentence match, English
+   word 8-grams or Mayek word 8-grams.
+4. The split is a hash of the English sentence: 114,898 train pairs, 577 val, 558 test.
+
+Train pairs per source: BPCC-H 93,335; ILCI 14,866; BPCC-H Daily 6,697. That is 9.94M Mayek
+characters in total.
+
+For continued pretraining the pairs are packed 16 per document in four layouts: line-interleaved
+with English first, line-interleaved with Mayek first, labelled (`English:` / `ꯃꯤꯇꯩꯂꯣꯟ:`), or
+paragraph-parallel. The pairs themselves (`$MM_DATA/parallel/bpcc_*.jsonl`) serve MT fine-tuning and
+a held-out MT test.
+
+joyson117's PIB/PMI en-mni corpus (497K pairs, Bengali script) was checked. It is mined, and 3 of 8
+randomly sampled pairs were translations of different sentences, so it is **not** used as parallel
+data. Its Manipuri side is used as monolingual transliterated text (`joyson117_pib`). The same
+repository's Bible corpus is not used: the copyright status of the Manipuri Bible translation is
+unclear.
 
 ### Bridge documents (`data_pipeline/build_bridge.py`)
 
@@ -110,27 +176,29 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 
 | set | size | reference quality | license |
 |---|---:|---|---|
-| Corpus native test split | 577 docs, 0.24 MB | native | per source |
-| SMOL smolsent en↔mni-Mtei | 863 pairs | **gold** (written natively in Mayek) | CC-BY-4.0 |
-| FLORES-200 en↔mni dev / devtest (via IndicGenBench) | 997 / 1,012 | silver: human Bengali-script translation, transliterated by our pipeline | CC-BY-SA-4.0 |
-| SIB-200 topic classification | 701 / 99 / 204 | silver (same FLORES sentences) | CC-BY-SA-4.0 |
-| XorQA-In `mni` | 498 / 532 | silver questions; English passages | CC-BY-SA-4.0 |
-| GSM8K-mni test | pending | LLM-translated, number-checked; needs human spot checks | MIT |
+| Corpus native test split | 577 docs, 0.24 MB | web Mayek | per source |
+| SMOL smolsent en↔mni-Mtei | 863 pairs | **gold** (written directly in Mayek) | CC-BY-4.0 |
+| FLORES+ en↔mni_Mtei devtest | 1,012 | **gold**: expert manual transliteration of `mni_Beng`, second-annotator checked | CC-BY-SA-4.0 |
+| FLORES+ en↔mni_Mtei dev | 997 | **gold**: independent translation into Mayek (IndicTrans2 project); the Bengali-script wording differs | CC-BY-SA-4.0 |
+| SIB-200 topic classification | 701 / 99 / 204 | gold for 660 / 93 / 198 sentences (FLORES+ matched by English), silver for the rest | CC-BY-SA-4.0 |
+| XorQA-In `mni` | 498 / 532 | silver questions (transliterated); English passages | CC-BY-SA-4.0 |
+| BPCC en↔mni_Mtei held-out | 558 pairs | human translation | CC-BY-4.0 / CC0 |
+| GSM8K-mni test | 1,319 | machine-translated with IndicTrans2 1B, number-checked; needs human spot checks | MIT |
 
-Decontamination: word 8-grams of every set above are removed from the corpus and from SFT data. A
-check of the corpus against the FLORES, SIB and XorQA sets found **zero** overlapping 8-grams among
-25,254.
+Every FLORES and SIB row also keeps the silver transliteration (`mni_mtei_silver`).
 
-## 5. Not yet accessible (gated on Hugging Face; need the owner to accept terms)
+Decontamination: word 8-grams of every set above, gold and silver, are removed from the corpus, the
+parallel data and the SFT data. A check of the corpus against the FLORES, SIB and XorQA sets found
+**zero** overlapping 8-grams among 25,254.
 
-* `openlanguagedata/flores_plus`: official `mni_Mtei`. Needed for transliterator CER and gold FLORES
-  references.
-* `ai4bharat/BPCC`: en↔mni parallel data.
-* `joyson117/*`: monolingual (~2 GB) and parallel corpora.
-* `ai4bharat/indictrans2-*`: MIT-licensed MT models that output `mni_Mtei`. They would let math and
-  instruction data be translated on CPU.
-* Also: `helloboyn/flores-devtest-1012-manipuri-mni_Mtei`, `speed-tb/meetei`,
-  `DayanandaThokchom/english-TO-meitei-mayek`.
+## 5. Still gated
+
+* `ai4bharat/IN22-Gen`, `ai4bharat/IN22-Conv`: CC-BY-4.0 en↔mni_Mtei test sets (accept their terms
+  on Hugging Face to add them to MayekBench).
+* `DayanandaThokchom/english-TO-meitei-mayek`: access was not granted.
+
+FLORES+, BPCC, the joyson117 corpora and the IndicTrans2 models were unlocked and are used as
+described above.
 
 ## 6. Checked and not used
 
@@ -139,3 +207,6 @@ check of the corpus against the FLORES, SIB and XorQA sets found **zero** overla
 * `cis-lmu/Glot500`: no Manipuri subset.
 * `ai4bharat/sangraha`: only the verified Bengali-script `mni` part exists (used).
 * CrossSum `mni`: transliterated English, not Manipuri.
+* joyson117 monolingual set 3 (1.4 GB): its card says it was converted from legacy glyph fonts and is
+  of low quality.
+* `speed-tb/meetei`: 197 speech rows, CC-BY-NC-SA; not text.

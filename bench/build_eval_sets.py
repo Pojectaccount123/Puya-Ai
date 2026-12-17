@@ -38,8 +38,8 @@ EVS = os.path.join(MM, "eval_sets")
 
 def make_converter():
     work = os.path.join(MM, "work")
-    lex = pickle.load(open(os.path.join(work, "native_lexicon.pkl"), "rb"))
-    lm = CharNgramLM.load(os.path.join(work, "native_charlm.pkl"))
+    lex = pickle.load(open(os.path.join(work, "translit_lexicon.pkl"), "rb"))
+    lm = CharNgramLM.load(os.path.join(work, "translit_charlm.pkl"))
     tr = Transliterator(lexicon=lex, charlm=lm, charlm_margin=1.0)
     au = AuRestorer(pickle.load(open(os.path.join(work, "au_lexicon.pkl"), "rb")))
 

@@ -2,7 +2,7 @@
 
 Pipeline per document
   Bengali-script sources : legacy-font repair -> AU restoration (lexicon) -> transliteration
-                           (rules + native lexicon + char n-gram reranking)
+                           (rules + professional-Mayek lexicon + char n-gram reranking)
   all sources            : Mayek normalization -> line filter (Mayek purity, min words, junk) ->
                            cross-corpus exact line dedup -> eval decontamination -> doc filter
 Splits: a deterministic hash of (source, doc_id) puts ~0.5% of each source's documents into
@@ -110,24 +110,33 @@ def _process_mtei(item):
 
 # ----------------------------------------------------------------------------- resources
 def build_resources(force: bool = False):
-    """Native lexicon + char LM (from native *train* documents) and clean-Bengali AU lexicon."""
+    """Transliteration lexicon + char LM, and the clean-Bengali AU lexicon.
+
+    The lexicon that reranks spelling choices comes from BPCC's human translations into Meetei
+    Mayek (train split, written by professional translators; data_pipeline/build_parallel.py must
+    run first). Web "native" Mayek is not used for this: much of it follows naive Bengali->Mayek
+    conversion (ꯃꯇꯃꯗꯥ, ꯐꯥꯑꯣꯕꯥ), while BPCC, SMOL and FLORES+ dev, three independent professional
+    sources, agree on one convention (ꯃꯇꯝꯗ, ꯑꯃ, ꯍꯥꯏꯅ). Measured in results/translit_lexicon_source.json.
+    Falls back to native train documents if BPCC has not been built.
+    """
     os.makedirs(WORK, exist_ok=True)
-    lex_p, lm_p, au_p = (os.path.join(WORK, n) for n in ("native_lexicon.pkl", "native_charlm.pkl", "au_lexicon.pkl"))
+    lex_p, lm_p, au_p = (os.path.join(WORK, n) for n in ("translit_lexicon.pkl", "translit_charlm.pkl", "au_lexicon.pkl"))
     if not force and all(os.path.exists(p) for p in (lex_p, lm_p, au_p)):
         return lex_p, lm_p, au_p
     t0 = time.time()
     lex = Counter()
-    for s in SOURCES:
-        if s.category != "native" or s.noncommercial:
-            continue
-        for did, text in s.loader():
-            if text and split_of(s.name, did) == "train":
-                lex.update(S.mayek_words(S.normalize(text)))
-    # human Meetei Mayek translations (BPCC, train split only; data_pipeline/build_parallel.py)
     bp = os.path.join(MM, "parallel", "bpcc_train.jsonl")
     if os.path.exists(bp):
         for line in open(bp, encoding="utf-8"):
             lex.update(S.mayek_words(S.normalize(json.loads(line)["mni"])))
+    else:
+        print("WARNING: no BPCC Mayek; transliteration lexicon falls back to native web text", flush=True)
+        for s in SOURCES:
+            if s.category != "native" or s.noncommercial:
+                continue
+            for did, text in s.loader():
+                if text and split_of(s.name, did) == "train":
+                    lex.update(S.mayek_words(S.normalize(text)))
     with open(lex_p, "wb") as f:
         pickle.dump(lex, f)
     CharNgramLM(6).fit(lex).save(lm_p)

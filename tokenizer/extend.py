@@ -204,6 +204,9 @@ def main():
     ap.add_argument("--out", default="/home/user/mm_data/tokenizers")
     ap.add_argument("--native-weight", type=float, default=12.0,
                     help="multiply native word counts by this when learning merges")
+    ap.add_argument("--human-mayek", nargs="*",
+                    default=[os.path.join(os.environ.get("MM_DATA", "/home/user/mm_data"), "parallel", "bpcc_train.jsonl")],
+                    help="jsonl files whose 'mni' field is human-written Mayek (BPCC); counted with --native-weight")
     ap.add_argument("--merges", default=None, help="reuse a saved <tag>-mayek-merges.json instead of learning")
     args = ap.parse_args()
     from transformers import AutoTokenizer
@@ -218,6 +221,10 @@ def main():
         # native spelling (w=12 -> native fertility 1.73 -> 1.61 at 16K, transliterated unchanged)
         words = word_counts(iter_corpus_text(args.corpus, args.max_chars, categories=("translit",)))
         native = word_counts(iter_corpus_text(args.corpus, args.max_chars, categories=("native",)))
+        for f in args.human_mayek or []:  # human translations into Mayek: same orthography as native text
+            if os.path.exists(f):
+                native.update(word_counts(json.loads(l)["mni"] for l in open(f, encoding="utf-8")))
+                print(f"+ human Mayek from {f}", flush=True)
         for w, c in native.items():
             words[w] += int(round(c * args.native_weight))
         print(f"word types {len(words)}, tokens {sum(words.values())}", flush=True)

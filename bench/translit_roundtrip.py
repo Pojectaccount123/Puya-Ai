@@ -1,8 +1,11 @@
-"""Transliterator accuracy against *native* Mayek spellings via a round trip (no gated data needed).
+"""Transliterator accuracy against human Mayek spellings via a round trip (no gated data needed).
+
+The gold check against human transliteration is bench/translit_gold.py.
 
 native Mayek --mayek/reverse.py--> Bengali-script Manipuri --mayek/translit.py--> Mayek
-CER/WER compare the result with the original native text.  The Bengali side is "clean" (no legacy
-font damage, canonical spelling), so this isolates the transliterator's *decisions*: coda vs onset,
+CER/WER compare the result with the original text.  The Bengali side is "clean" (no legacy font
+damage) and spelled as Bengali-script Manipuri is normally printed (no word-internal hasanta; pass
+--hasanta for the easier v1/v2 setting), so this isolates the transliterator's *decisions*: coda vs onset,
 lonsum vs apun, ꯏ vs ꯢ, NUNG vs NGOU LONSUM, final consonants.  Scores are reported raw and after
 orthographic normalization (mayek/orthography.py), which forgives the two coexisting conventions.
 
@@ -32,10 +35,10 @@ def make(variant):
     work = os.path.join(MM, "work")
     if variant == "rules":
         return Transliterator()
-    lex = pickle.load(open(os.path.join(work, "native_lexicon.pkl"), "rb"))
+    lex = pickle.load(open(os.path.join(work, "translit_lexicon.pkl"), "rb"))
     if variant == "lexicon":
         return Transliterator(lexicon=lex)
-    lm = CharNgramLM.load(os.path.join(work, "native_charlm.pkl"))
+    lm = CharNgramLM.load(os.path.join(work, "translit_charlm.pkl"))
     return Transliterator(lexicon=lex, charlm=lm, charlm_margin=1.0)
 
 
@@ -58,11 +61,13 @@ def main():
     ap.add_argument("--variants", nargs="*", default=["rules", "lexicon", "full"])
     ap.add_argument("--max-docs", type=int, default=None)
     ap.add_argument("--out", default="results/translit_roundtrip.json")
+    ap.add_argument("--hasanta", action="store_true",
+                    help="write word-internal hasanta in the Bengali (easier, unrealistic; v1/v2 numbers used it)")
     args = ap.parse_args()
     res = {}
     for d in args.data:
         refs = [S.normalize(x) for x in load_eval_docs(d, args.max_docs)]
-        beng = [mayek_to_beng(r) for r in refs]
+        beng = [mayek_to_beng(r, hasanta=args.hasanta) for r in refs]
         for v in args.variants:
             tr = make(v)
             hyps = [S.normalize(tr(b)) for b in beng]
