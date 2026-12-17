@@ -74,15 +74,27 @@ final -ꯥ, ꯎ vs. ꯑꯣ for ও, ꯏ vs. ꯌ for the glide য়, NUNG vs. N
 choice; a word-frequency lexicon and a character 6-gram LM may override it per word (only with 2x
 lexicon evidence, or a clear LM margin).
 
-Three human references exist, and they follow different conventions:
+Three kinds of human reference exist, and they follow different conventions:
 
 * **FLORES+ devtest `mni_Mtei`**: a manual transliteration of `mni_Beng` by experts, fully checked by a
   second annotator. It follows the Bengali spelling closely (keeps most final -ꯥ, ꯍꯦꯟꯅꯥ, ꯊꯣꯛꯄꯥ).
-* **Professional writing directly in Mayek**: BPCC (1.56M words), SMOL and FLORES+ dev are three
-  independent sources and agree with each other: ꯃꯇꯝꯗ, ꯑꯃ, ꯍꯥꯏꯅ, ꯂꯩꯕ, ꯑꯁꯤꯗ, ꯍꯦꯟꯅ, ꯊꯣꯛꯄ.
+* **Professional writing directly in Mayek**: BPCC (1.56M words), SMOL, FLORES+ dev and IN22 are
+  four independent sources and agree with each other: ꯃꯇꯝꯗ, ꯑꯃ, ꯍꯥꯏꯅ, ꯂꯩꯕ, ꯑꯁꯤꯗ, ꯍꯦꯟꯅ, ꯊꯣꯛꯄ.
 * **Web Mayek** (Wikipedia, IndicCorp, FineWeb-2) is mixed. Much of it matches naive character-level
   Bengali→Mayek conversion: ꯃꯇꯃꯗꯥ 941 vs ꯃꯇꯝꯗꯥ 54, ꯐꯥꯑꯣꯕꯥ 393 vs ꯐꯥꯎꯕꯥ 24, ꯃꯈꯣꯌꯅꯥ 472 vs ꯃꯈꯣꯏꯅꯥ 40
   in Wikipedia.
+
+Counts of convention markers (`results/mayek_conventions.json`; "final ꯅꯥ" is the share of words
+ending in the case marker ꯅꯥ rather than ꯅ):
+
+| reference | ꯃꯇꯝꯗ : ꯃꯇꯃꯗꯥ | ꯍꯥꯏꯅ : ꯍꯥꯏꯅꯥ | ꯃꯈꯣꯏ- : ꯃꯈꯣꯌ- | ꯂꯩꯕ : ꯂꯩꯕꯥ | final ꯅꯥ |
+|---|---:|---:|---:|---:|---:|
+| IN22 (Gen + Conv) | 75 : 0 | 167 : 0 | 211 : 0 | 136 : 0 | 0.01 |
+| BPCC (test + 20K train) | 1063 : 0 | 1842 : 1 | 1782 : 8 | 1714 : 19 | 0.02 |
+| FLORES+ dev | 96 : 0 | 137 : 0 | 152 : 0 | 93 : 0 | 0.01 |
+| SMOL | 16 : 0 | 39 : 1 | 86 : 0 | 31 : 0 | 0.01 |
+| FLORES+ devtest (from mni_Beng) | 59 : 0 | 136 : 5 | 193 : 0 | 85 : 0 | 0.74 |
+| web native (3K docs per source) | 880 : 947 | 1100 : 145 | 1190 : 1912 | 1511 : 1446 | 0.55 |
 
 CER / WER in % (`results/translit_lexicon_source.json`). The FLORES+ devtest is split into a half
 used for decisions and a held-out half. Round trips map Mayek to Bengali as it is normally printed

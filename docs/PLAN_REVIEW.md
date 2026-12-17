@@ -201,10 +201,10 @@ idea, §6).
 
 ### 1.10 Added after the gated data was unlocked
 
-* **Three human Mayek references, three conventions.** FLORES+ devtest `mni_Mtei` was
+* **Three kinds of human Mayek reference, three conventions.** FLORES+ devtest `mni_Mtei` was
   transliterated by experts from `mni_Beng` and follows the Bengali spelling. BPCC (1.56M words),
-  SMOL and FLORES+ dev were written directly in Mayek by professional translators, and they agree
-  with each other: they drop the final -ꯥ (ꯑꯃ 16,003 vs ꯑꯃꯥ 1,037 in BPCC) and write lonsum before
+  SMOL, FLORES+ dev and IN22 were written directly in Mayek by professional translators, and all
+  four agree with each other (`results/mayek_conventions.json`): they drop the final -ꯥ (ꯑꯃ 16,003 vs ꯑꯃꯥ 1,037 in BPCC) and write lonsum before
   suffixes (ꯃꯇꯝꯗ). Web Mayek (Wikipedia, IndicCorp) often matches naive character-by-character
   Bengali conversion (ꯃꯇꯃꯗꯥ 941 vs ꯃꯇꯝꯗꯥ 54 in Wikipedia). The plan treated "native" web text as
   the standard. It is not one.
