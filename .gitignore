@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+data/
+*.parquet
+*.arrow
+*.bin
+*.safetensors
+*.pt
+checkpoints/
+runs/
+wandb/
+.ipynb_checkpoints/
+.DS_Store
