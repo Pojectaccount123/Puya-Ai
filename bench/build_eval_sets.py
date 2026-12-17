@@ -4,6 +4,7 @@ Sources (all openly downloadable):
   FLORES-200 en<->mni (via google/IndicGenBench_flores_in, CC-BY-SA-4.0): dev 997 / devtest 1012
   SIB-200 mni_Beng topic classification (Davlan/sib200, CC-BY-SA-4.0): 701 / 99 / 204
   XorQA-In mni (google/IndicGenBench_xorqa_in): Manipuri questions over English passages
+  SMOL smolsent en<->mni-Mtei (google/smol, CC-BY-4.0): 863 pairs written natively in Mayek (gold)
 
 The Manipuri side is published in Bengali script; it is converted with the same repair +
 transliteration pipeline as the corpus, so these are *silver* Mayek references.  (When the gated
@@ -11,7 +12,7 @@ FLORES+ mni_Mtei becomes accessible, bench/translit_cer.py measures how silver t
 
 Also writes plain-text copies to $MM_DATA/eval_sets/ so corpus building decontaminates against them.
 
-Output: $MM_DATA/bench/{flores_dev,flores_devtest,sib200_train,sib200_dev,sib200_test,xorqa_dev,xorqa_test}.jsonl
+Output: $MM_DATA/bench/{flores_dev,flores_devtest,sib200_*,xorqa_dev,xorqa_test,smol}.jsonl
 """
 from __future__ import annotations
 
@@ -100,6 +101,13 @@ def main():
                          "answer_mtei": [conv(a["text"]) for a in ta]})
         write_jsonl(f"xorqa_{split}", rows)
         plain[f"xorqa_{split}"] = [r["question_mtei"] for r in rows]
+
+    # SMOL: gold Mayek (no conversion)
+    smol = os.path.join(MM, "raw", "google__smol", "smolsent", "en_mni-Mtei.jsonl")
+    if os.path.exists(smol):
+        rows = [{"id": f"smol-{r['id']}", "en": r["src"], "mni_mtei": r["trg"]}
+                for r in map(json.loads, open(smol, encoding="utf-8"))]
+        write_jsonl("smol", rows)
 
     for name, lines in plain.items():
         with open(os.path.join(EVS, f"{name}_mni_mtei.txt"), "w", encoding="utf-8") as f:

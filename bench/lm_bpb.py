@@ -6,12 +6,14 @@ sliding window (stride = window/2, only the new half of each window is counted).
 
 Usage:
   python -m bench.lm_bpb --model Qwen/Qwen3.5-0.8B-Base --data native-test [--max-docs 300]
-Data choices: native-test, translit-test (from the corpus test split), smol (eval_sets).
+Data choices: native-test, translit-test (from the corpus test split), smol (eval_sets),
+flores-devtest / flores-dev (silver Mayek, bench/build_eval_sets.py), or a text file path.
 """
 from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import math
 import os
@@ -32,43 +34,70 @@ def load_eval_docs(name: str, max_docs: int | None = None) -> list[str]:
         docs = []
         for f in sorted(glob.glob(os.path.join(MM, "corpus", split, f"{cat}-*.parquet"))):
             docs += pq.read_table(f, columns=["text"]).column("text").to_pylist()
+    elif name.startswith("flores-"):
+        p = os.path.join(MM, "bench", f"flores_{name.split('-', 1)[1]}.jsonl")
+        docs = [json.loads(l)["mni_mtei"] for l in open(p, encoding="utf-8")]
     elif name == "smol":
         docs = [l.strip() for l in open(os.path.join(MM, "eval_sets", "smolsent_mni_mtei.txt"), encoding="utf-8") if l.strip()]
     else:
         docs = [l.rstrip("\n") for l in open(name, encoding="utf-8") if l.strip()]
-    docs.sort(key=lambda d: hash(d) % 10_000_019)  # deterministic subsample order
+    docs.sort(key=lambda d: hashlib.md5(d.encode()).hexdigest())  # deterministic subsample order
     return docs[:max_docs] if max_docs else docs
 
 
 @torch.no_grad()
-def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16):
-    bos = tok.bos_token_id
-    tot_bits, tot_bytes, tot_tok = 0.0, 0, 0
-    for d in docs:
-        ids = tok.encode(d, add_special_tokens=False)
-        prefix = [bos] if bos is not None else [tok.eos_token_id or 0]
-        ids = prefix + ids
-        nll = 0.0
-        stride = window // 2
-        prev_end = 1  # tokens < prev_end already scored (position 0 = prefix, never scored)
-        for start in range(0, max(1, len(ids) - 1), stride):
-            end = min(start + window, len(ids))
-            x = torch.tensor([ids[start:end]], device=device)
-            with torch.autocast(device_type=device if isinstance(device, str) else device.type, dtype=dtype):
-                logits = model(x).logits.float()
-            logp = torch.log_softmax(logits[0, :-1], -1)
-            tgt = x[0, 1:]
-            lp = logp.gather(-1, tgt[:, None])[:, 0]
-            # positions (in ids) of targets: start+1 .. end-1 ; count only those >= prev_end
-            first = max(prev_end, start + 1) - (start + 1)
-            nll -= float(lp[first:].sum())
-            tot_tok += lp[first:].numel()
-            prev_end = end
-            if end == len(ids):
-                break
-        tot_bits += nll / math.log(2)
-        tot_bytes += len(d.encode("utf-8"))
-    return tot_bits / tot_bytes, tot_tok, tot_bytes
+def _score_long(model, ids, window, device, dtype):
+    """Sliding-window NLL (nats) of ids[1:] given everything before (ids[0] is the prefix token)."""
+    nll, n, stride, prev_end = 0.0, 0, window // 2, 1
+    for start in range(0, max(1, len(ids) - 1), stride):
+        end = min(start + window, len(ids))
+        x = torch.tensor([ids[start:end]], device=device)
+        with torch.autocast(device_type=device, dtype=dtype):
+            logits = model(x).logits.float()
+        lp = torch.log_softmax(logits[0, :-1], -1).gather(-1, x[0, 1:, None])[:, 0]
+        first = max(prev_end, start + 1) - (start + 1)
+        nll -= float(lp[first:].sum())
+        n += lp[first:].numel()
+        prev_end = end
+        if end == len(ids):
+            break
+    return nll, n
+
+
+@torch.no_grad()
+def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16, batch_tokens=8192):
+    """Bits-per-byte over docs; short docs are batched (right-padded, padding never scored)."""
+    prefix = tok.bos_token_id if tok.bos_token_id is not None else (tok.eos_token_id or 0)
+    enc = [[prefix] + tok.encode(d, add_special_tokens=False) for d in docs]
+    tot_nll, tot_tok = 0.0, 0
+    short = sorted((i for i, e in enumerate(enc) if len(e) <= window), key=lambda i: len(enc[i]))
+    for i, e in enumerate(enc):
+        if len(e) > window:
+            a, b = _score_long(model, e, window, device, dtype)
+            tot_nll, tot_tok = tot_nll + a, tot_tok + b
+    j = 0
+    while j < len(short):
+        L = len(enc[short[j]])
+        k = j
+        while k < len(short) and (k - j + 1) * len(enc[short[k]]) <= max(batch_tokens, L):
+            k += 1
+        batch = [enc[i] for i in short[j:k]]
+        T = max(map(len, batch))
+        x = torch.full((len(batch), T), prefix, dtype=torch.long)
+        mask = torch.zeros((len(batch), T), dtype=torch.long)
+        for r, e in enumerate(batch):
+            x[r, :len(e)] = torch.tensor(e)
+            mask[r, :len(e)] = 1
+        x, mask = x.to(device), mask.to(device)
+        with torch.autocast(device_type=device, dtype=dtype):
+            logits = model(input_ids=x, attention_mask=mask).logits.float()
+        lp = torch.log_softmax(logits[:, :-1], -1).gather(-1, x[:, 1:, None])[..., 0]
+        m = mask[:, 1:].float()
+        tot_nll -= float((lp * m).sum())
+        tot_tok += int(m.sum())
+        j = k
+    nbytes = sum(len(d.encode("utf-8")) for d in docs)
+    return tot_nll / math.log(2) / nbytes, tot_tok, nbytes
 
 
 def main():
@@ -78,13 +107,17 @@ def main():
     ap.add_argument("--data", default="native-test")
     ap.add_argument("--max-docs", type=int, default=None)
     ap.add_argument("--window", type=int, default=1024)
+    ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--out", default="results/bench_lm_bpb.jsonl")
     args = ap.parse_args()
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
+
+    from training.cpt import load_model
 
     tok = AutoTokenizer.from_pretrained(args.tokenizer or args.model)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.bfloat16).to(device).eval()
+    torch.set_num_threads(args.threads)
+    model = load_model(args.model).to(device).eval()
     docs = load_eval_docs(args.data, args.max_docs)
     t0 = time.time()
     bpb, ntok, nbytes = score_docs(model, tok, docs, args.window, device)

@@ -9,13 +9,39 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
 ## Key findings so far
 
 * **Every mainstream open tokenizer falls back to raw bytes on Mayek.** Qwen3/3.5/4, gpt‑oss,
-  Mistral‑3, SmolLM3, Granite, OLMo all spend about 14.7 tokens per word, 3 tokens per character.
+  Mistral‑3, SmolLM3, Granite and OLMo all spend about 14.7 tokens per word, 3 tokens per character.
   The only open model with native Mayek tokens is **Sarvam‑30B/105B** (2.0 tokens/word).
   Details: [`results/fertility_base_tokenizers.md`](results/fertility_base_tokenizers.md).
-* **Native Meetei Mayek text is scarce.** Most digital Manipuri is in Bengali script, so a
-  syllable‑aware **Bengali→Mayek transliterator** (`mayek/translit.py`) is a core component. It
-  handles lonsum codas, onset clusters and the NUNG/NGOU‑LONSUM rule, which existing converters get
-  wrong.
+* **Our Mayek vocabulary extension fixes this without touching other languages.** Continued‑BPE
+  merges appended to Qwen3.5's tokenizer bring Mayek down to **1.73 tokens/word with 16K new
+  tokens** (1.60 with 32K), better than Sarvam's native vocabulary. English, code, Hindi, Bengali and
+  Chinese tokenize exactly as before, and special‑token ids are unchanged.
+  Details: [`results/fertility_extended.md`](results/fertility_extended.md).
+* **Native Meetei Mayek text is scarce**: 14M characters after cleaning, against 240M characters of
+  Bengali‑script Manipuri. A syllable‑aware **Bengali→Mayek transliterator** (`mayek/translit.py`)
+  with legacy‑font repair is therefore a core component. It handles lonsum codas, onset clusters
+  and the NUNG/NGOU‑LONSUM rule, which existing converters get wrong.
+* **MayekBench v0** is built from openly available sets: SMOL (gold Mayek), FLORES‑200, SIB‑200 and
+  XorQA‑In (converted to Mayek). The training data has no 8‑gram overlap with any of them.
+  Details: [`docs/DATA_CARD.md`](docs/DATA_CARD.md).
+
+## Pipeline
+
+| step | where | script |
+|---|---|---|
+| corpus (clean, repair, transliterate, dedup, decontaminate, split) | CPU | `data_pipeline/build_corpus.py` |
+| tokenizer extension + fertility | CPU | `tokenizer/extend.py`, `tokenizer/fertility.py` |
+| small from‑scratch models and ablations | CPU | `trackb/` (`run_ablations.sh`) |
+| extended‑embedding model init | CPU | `training/extend_model.py` |
+| pre‑tokenized CPT mixture (+ English/math replay) | CPU | `training/pretokenize.py` |
+| SFT mixture / Mayek math set | CPU (+ LLM teacher for translation) | `data_pipeline/build_sft.py`, `data_pipeline/build_math.py` |
+| embeddings‑only stage, full CPT | GPU | `training/cpt.py` |
+| SFT, GRPO with verifiable rewards | GPU | `training/sft.py`, `training/grpo.py` |
+| evaluation | CPU/GPU | `bench/lm_bpb.py`, `bench/run_bench.py` |
+| all GPU stages, one click each | Colab | [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/mayek_gpu_pipeline.ipynb) |
+
+Every GPU script has been run end to end on CPU with a tiny model of the same architecture
+(Qwen3.5 hybrid Gated DeltaNet), including checkpoint resume.
 
 ## Repository layout
 

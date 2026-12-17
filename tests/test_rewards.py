@@ -19,3 +19,13 @@ def test_format_and_language():
     assert format_reward(None, [good, "unfinished thinking"]) == [0.1, 0.0]
     m = mayek_reward(None, [good, eng])
     assert m[0] > 0.19 and m[1] == 0.0
+
+
+def test_translation_checks():
+    from data_pipeline.translate_llm import check, numbers_preserved
+
+    src = "Natalia sold 48 clips in April and half as many in May."
+    assert numbers_preserved(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯑꯦꯞꯔꯤꯂꯗꯥ ꯀ꯭ꯂꯤꯞ ꯴꯸ ꯌꯣꯜꯂꯝꯃꯤ꯫")
+    assert not numbers_preserved(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯀ꯭ꯂꯤꯞ ꯌꯣꯜꯂꯝꯃꯤ꯫")
+    assert not check(src, "Natalia sold 48 clips.")  # not Mayek
+    assert check(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯑꯦꯞꯔꯤꯂꯗꯥ ꯀ꯭ꯂꯤꯞ 48 ꯌꯣꯜꯂꯝꯃꯤ꯫")

@@ -1,0 +1,120 @@
+"""Translate English text into Meetei Mayek Manipuri with an instruction-tuned LLM.
+
+Works with any OpenAI-compatible chat endpoint:
+  * Hugging Face Inference Providers   --base-url https://router.huggingface.co/v1  (billed to the HF account)
+  * a vLLM server on the GPU box       --base-url http://localhost:8000/v1
+Results are cached (JSONL keyed by a hash of model+text), so interrupted jobs resume for free.
+
+Quality controls applied to every translation:
+  * every number in the source must appear in the output (ASCII or Mayek digits)
+  * the output must be mostly Meetei Mayek letters (purity >= 0.8)
+  * LaTeX / \\boxed{} spans are preserved verbatim
+
+Usage as a library:  Translator(model, base_url).translate_many(list_of_texts) -> list[str | None]
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from mayek.script import mayek_purity, to_ascii_digits  # noqa: E402
+
+MM = os.environ.get("MM_DATA", "/home/user/mm_data")
+
+SYSTEM = (
+    "You are an expert translator from English into Manipuri (Meiteilon). Write the translation ONLY in "
+    "Meetei Mayek script (Unicode block U+ABC0-U+ABFF), never in Bengali script or Latin transliteration. "
+    "Use natural, grammatical Manipuri as written in Manipur today (lonsum letters for syllable codas, "
+    "cheikhei ꯫ as the full stop). Keep every number, unit, name, mathematical expression and LaTeX exactly "
+    "as in the source (numbers may be written with Mayek digits). Output only the translation."
+)
+
+NUM = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def numbers_preserved(src: str, out: str) -> bool:
+    want = sorted(n.replace(",", "") for n in NUM.findall(src))
+    have = [n.replace(",", "") for n in NUM.findall(to_ascii_digits(out))]
+    pool = list(have)
+    for n in want:
+        if n in pool:
+            pool.remove(n)
+        else:
+            return False
+    return True
+
+
+def check(src: str, out: str, min_purity: float = 0.8) -> bool:
+    if not out:
+        return False
+    body = re.sub(r"\$[^$]*\$|\\\w+\{[^}]*\}", " ", out)
+    return mayek_purity(body) >= min_purity and numbers_preserved(src, out)
+
+
+class Translator:
+    def __init__(self, model: str, base_url: str, api_key: str | None = None, few_shot: list[tuple[str, str]] | None = None,
+                 cache: str | None = None, temperature: float = 0.2, max_tokens: int = 2048):
+        from openai import OpenAI
+
+        self.client = OpenAI(base_url=base_url, api_key=api_key or os.environ.get("HF_TOKEN", "none"))
+        self.model, self.temperature, self.max_tokens = model, temperature, max_tokens
+        self.few_shot = few_shot or []
+        self.cache_path = cache or os.path.join(MM, "cache", f"translate_{model.replace('/', '_')}.jsonl")
+        os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
+        self.cache = {}
+        if os.path.exists(self.cache_path):
+            for line in open(self.cache_path, encoding="utf-8"):
+                r = json.loads(line)
+                self.cache[r["key"]] = r["out"]
+        self.lock = threading.Lock()
+
+    def _key(self, text):
+        return hashlib.sha1(f"{self.model}\x00{text}".encode()).hexdigest()
+
+    def _messages(self, text):
+        m = [{"role": "system", "content": SYSTEM}]
+        for en, mni in self.few_shot:
+            m += [{"role": "user", "content": en}, {"role": "assistant", "content": mni}]
+        return m + [{"role": "user", "content": text}]
+
+    def translate(self, text: str, retries: int = 2) -> str | None:
+        k = self._key(text)
+        if k in self.cache:
+            out = self.cache[k]
+            return out if check(text, out or "") else None
+        out = None
+        for attempt in range(retries + 1):
+            try:
+                r = self.client.chat.completions.create(
+                    model=self.model, messages=self._messages(text), max_tokens=self.max_tokens,
+                    temperature=self.temperature if attempt == 0 else 0.7)
+                out = (r.choices[0].message.content or "").strip()
+                out = re.sub(r"^<think>.*?</think>\s*", "", out, flags=re.S)
+            except Exception as e:  # network / rate limit: retry
+                print("translate error:", type(e).__name__, str(e)[:120], flush=True)
+                out = None
+            if out and check(text, out):
+                break
+        with self.lock:
+            self.cache[k] = out
+            with open(self.cache_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"key": k, "src": text, "out": out}, ensure_ascii=False) + "\n")
+        return out if out and check(text, out) else None
+
+    def translate_many(self, texts: list[str], workers: int = 8) -> list[str | None]:
+        with ThreadPoolExecutor(workers) as ex:
+            return list(ex.map(self.translate, texts))
+
+
+def flores_few_shot(n: int = 4) -> list[tuple[str, str]]:
+    """A few FLORES *dev* pairs as demonstrations (evaluation uses devtest)."""
+    p = os.path.join(MM, "bench", "flores_dev.jsonl")
+    rows = [json.loads(l) for l in open(p, encoding="utf-8")][:200]
+    rows = sorted(rows, key=lambda r: abs(len(r["en"]) - 120))[:n]
+    return [(r["en"], r["mni_mtei"]) for r in rows]

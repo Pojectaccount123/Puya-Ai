@@ -1,5 +1,5 @@
 torch>=2.4
-transformers>=4.57
+transformers>=5.27  # Qwen3.5 support; tested with 5.27.1
 tokenizers>=0.21
 datasets>=3.0
 huggingface_hub>=0.34
@@ -11,3 +11,7 @@ pandas
 pyarrow
 zstandard
 mwparserfromhell
+openai
+trl>=1.20
+sacrebleu
+math-verify
