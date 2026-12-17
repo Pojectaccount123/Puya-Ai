@@ -6,7 +6,8 @@ Works with any OpenAI-compatible chat endpoint:
 Results are cached (JSONL keyed by a hash of model+text), so interrupted jobs resume for free.
 
 Quality controls applied to every translation:
-  * every number in the source must appear in the output (ASCII or Mayek digits)
+  * every number in the source must appear in the output (by value, ASCII or Mayek digits; 2..10
+    may be spelled as Manipuri number words)
   * the output must be mostly Meetei Mayek letters (purity >= 0.8)
   * LaTeX / \\boxed{} spans are preserved verbatim
 
@@ -35,16 +36,51 @@ SYSTEM = (
     "as in the source (numbers may be written with Mayek digits). Output only the translation."
 )
 
-NUM = re.compile(r"\d+(?:[.,]\d+)?")
+NUM = re.compile(r"\d+(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?")  # 1,250,000 / 12,50,000 / 1.50
+# Manipuri number words 2..10 ("4 times as many" is often translated as ꯃꯔꯤ ꯍꯦꯟꯅ); 1 is left out
+# because ꯑꯃ is also the indefinite article. A word counts only with case/ordinal suffixes after it.
+NUM_WORDS = {"2": ["ꯑꯅꯤ"], "3": ["ꯑꯍꯨꯝ"], "4": ["ꯃꯔꯤ"], "5": ["ꯃꯉꯥ"], "6": ["ꯇꯔꯨꯛ"], "7": ["ꯇꯔꯦꯠ"],
+             "8": ["ꯅꯤꯄꯥꯟ", "ꯅꯤꯄꯥꯜ"], "9": ["ꯃꯥꯄꯟ", "ꯃꯥꯄꯜ"], "10": ["ꯇꯔꯥ"]}
+_SUFFIX = re.compile("(?:ꯔꯛ|ꯂꯛ|ꯃꯛ|ꯁꯨꯕ|ꯅꯥ|ꯅ|ꯒꯤ|ꯀꯤ|ꯗꯥ|ꯗ|ꯇꯥ|ꯇ|ꯁꯨ|ꯕꯨ|ꯄꯨ|ꯅꯤ|ꯗꯒꯤ|ꯇꯒꯤ|ꯁꯤꯡ)*")
 
 
-def numbers_preserved(src: str, out: str) -> bool:
-    want = sorted(n.replace(",", "") for n in NUM.findall(src))
-    have = [n.replace(",", "") for n in NUM.findall(to_ascii_digits(out))]
-    pool = list(have)
+def _value(n: str) -> str:
+    """'1,250.50' -> '1250.5', '00' -> '0': compare numbers by value, not by spelling."""
+    n = n.replace(",", "")
+    if "." in n:
+        n = n.rstrip("0").rstrip(".")
+    return n.lstrip("0") or "0"
+
+
+def _number_words(out: str) -> list[str]:
+    vals = []
+    for w in re.findall(r"[\uabc0-\uabff]+", out):
+        for v, stems in NUM_WORDS.items():
+            if any(w.startswith(st) and _SUFFIX.fullmatch(w[len(st):]) for st in stems):
+                vals.append(v)
+    return vals
+
+
+def numbers_preserved(src: str, out: str, words: bool = True) -> bool:
+    """Every number of the source must appear in the output (by value, ASCII or Mayek digits).
+    Whole hours lose their ':00' ("1:00 PM" -> ꯄꯨꯡ 1). With words=True a missing 2..10 may be
+    written as a Manipuri number word instead."""
+    src = re.sub(r"(\d):00\b", r"\1", src)
+    # numbers in fractions must stay digits: word order cannot be checked (ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯃꯉꯥ is 5/4, not 4/5)
+    frac = sorted(_value(n) for f in re.findall(r"\d+\s*/\s*\d+", src) for n in NUM.findall(f))
+    want = sorted(_value(n) for n in NUM.findall(src))
+    pool = [_value(n) for n in NUM.findall(to_ascii_digits(out))]
+    spelled = _number_words(out) if words else []
+    for n in frac:
+        if n not in pool:
+            return False
+        pool.remove(n)
+        want.remove(n)
     for n in want:
         if n in pool:
             pool.remove(n)
+        elif n in spelled:
+            spelled.remove(n)
         else:
             return False
     return True

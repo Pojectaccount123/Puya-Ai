@@ -72,22 +72,8 @@ def degenerate(src: str, out: str) -> bool:
 class IT2Translator:
     def __init__(self, model: str = "ai4bharat/indictrans2-en-indic-1B", tgt_lang: str = "mni_Mtei", batch: int = 16,
                  beams: int = 4, threads: int | None = None, max_len: int = 256, max_batch_chars: int = 1200):
-        import torch
-        from IndicTransToolkit.processor import IndicProcessor
-        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
-
-        if threads:
-            torch.set_num_threads(threads)
-        self.torch = torch
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)
-        # CPU: fp32 (bf16 made oneDNN cache repacked weights and needed >8 GB); IT2_INT8=1 quantizes
-        # the Linear layers dynamically to int8 (less memory, faster decoding)
-        dtype = torch.float16 if self.device == "cuda" else torch.float32
-        self.model = AutoModelForSeq2SeqLM.from_pretrained(model, trust_remote_code=True, torch_dtype=dtype, low_cpu_mem_usage=True).to(self.device).eval()
-        if self.device == "cpu" and os.environ.get("IT2_INT8"):
-            self.model = torch.ao.quantization.quantize_dynamic(self.model, {torch.nn.Linear}, dtype=torch.qint8)
-        self.ip = IndicProcessor(inference=True)
+        self.model_name, self.threads, self.model = model, threads, None  # the model loads on first use:
+        # a rerun whose sentences are all cached (e.g. after changing the checks) needs no model
         self.tgt, self.batch, self.beams, self.max_len = tgt_lang, batch, beams, max_len
         self.max_batch_chars = max_batch_chars
         os.makedirs(os.path.join(MM, "cache"), exist_ok=True)
@@ -101,6 +87,25 @@ class IT2Translator:
                 if not degenerate(r["s"], r["t"]):  # degenerate entries are translated again
                     self.cache[r["k"]] = postprocess(r["t"])
 
+    def _load(self):
+        import torch
+        from IndicTransToolkit.processor import IndicProcessor
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+        if self.threads:
+            torch.set_num_threads(self.threads)
+        self.torch = torch
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.tok = AutoTokenizer.from_pretrained(self.model_name, trust_remote_code=True)
+        # CPU: fp32 (bf16 made oneDNN cache repacked weights and needed >8 GB); IT2_INT8=1 quantizes
+        # the Linear layers dynamically to int8 (less memory, faster decoding)
+        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(self.model_name, trust_remote_code=True, torch_dtype=dtype,
+                                                           low_cpu_mem_usage=True).to(self.device).eval()
+        if self.device == "cpu" and os.environ.get("IT2_INT8"):
+            self.model = torch.ao.quantization.quantize_dynamic(self.model, {torch.nn.Linear}, dtype=torch.qint8)
+        self.ip = IndicProcessor(inference=True)
+
     @staticmethod
     def _key(s: str) -> str:
         return hashlib.md5(s.encode("utf-8")).hexdigest()
@@ -109,6 +114,8 @@ class IT2Translator:
         todo = sorted({s for s in sents if self._key(s) not in self.cache}, key=len)
         if not todo:
             return
+        if self.model is None:
+            self._load()
         t0, done = time.time(), 0
         with open(self.cache_path, "a", encoding="utf-8") as f:
             chunks, cur = [], []

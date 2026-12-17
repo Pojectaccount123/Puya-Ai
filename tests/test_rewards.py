@@ -29,3 +29,18 @@ def test_translation_checks():
     assert not numbers_preserved(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯀ꯭ꯂꯤꯞ ꯌꯣꯜꯂꯝꯃꯤ꯫")
     assert not check(src, "Natalia sold 48 clips.")  # not Mayek
     assert check(src, "ꯅꯥꯇꯥꯂꯤꯌꯥꯅꯥ ꯑꯦꯞꯔꯤꯂꯗꯥ ꯀ꯭ꯂꯤꯞ 48 ꯌꯣꯜꯂꯝꯃꯤ꯫")
+
+
+def test_numbers_preserved_by_value_and_words():
+    from data_pipeline.translate_llm import numbers_preserved
+
+    assert numbers_preserved("costs $1.50 each", "ꯗꯣꯂꯔ 1.5")
+    assert numbers_preserved("from 1:00 PM to 5:00 PM", "ꯄꯨꯡ 1ꯗꯒꯤ ꯄꯨꯡ 5")
+    assert numbers_preserved("1,250,000 people", "ꯃꯤ 1250000")
+    assert numbers_preserved("has 4 times as many sheep", "ꯁꯔꯨꯛ ꯃꯔꯤ ꯍꯦꯟꯅ")
+    assert numbers_preserved("3 sprints 3 times", "ꯑꯍꯨꯝꯔꯛ ꯁ꯭ꯄ꯭ꯔꯤꯟꯠ 3")
+    assert not numbers_preserved("5 lamps", "ꯃꯉꯥꯜ")  # ꯃꯉꯥꯜ (light) is not ꯃꯉꯥ (five)
+    assert not numbers_preserved("1 apple", "ꯁꯦꯝ ꯑꯃ")  # ꯑꯃ is also the article
+    assert not numbers_preserved("4 times", "ꯃꯔꯤ ꯍꯦꯟꯅ", words=False)
+    assert not numbers_preserved("only 4/5 bloomed", "ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯃꯉꯥ")  # fractions need digits
+    assert numbers_preserved("only 4/5 bloomed", "4/5")
