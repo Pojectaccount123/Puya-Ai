@@ -15,6 +15,8 @@ DESC = {
     "mix32k": "native x4 + translit, 32K ext",
     "scarce-native16k": "only 0.5M native tokens, no translit",
     "scarce-mix16k": "0.5M native tokens x31 + translit",
+    "native16k-v2": "native only, 16K ext, tokenizer v2 + corpus v2",
+    "mix16k-v2": "native x4 + translit, 16K ext, tokenizer v2 + corpus v2",
 }
 
 
@@ -22,6 +24,8 @@ def main():
     rows = []
     for f in sorted(glob.glob(os.path.join(MM, "runs", "*", "result.json"))):
         r = json.load(open(f))
+        if "skipped" in r:
+            continue
         name = os.path.basename(os.path.dirname(f))
         ft = r["final_test"]
         rows.append({
