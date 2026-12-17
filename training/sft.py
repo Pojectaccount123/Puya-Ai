@@ -4,8 +4,8 @@ Loss is on completion tokens only.  --chunked-loss computes the LM loss in chunk
 264K-row vocabularies at long sequence lengths on 40GB GPUs).
 
 Example (A100 40GB, Qwen3.5-2B after CPT):
-  python -m training.sft --model ckpt/full/final --train $MM_DATA/sft/sft_v2_nollama.jsonl \
-      --val $MM_DATA/sft/sft_v2_nollama.val.jsonl --out ckpt/sft --epochs 2 --lr 1e-5 \
+  python -m training.sft --model ckpt/full/final --train $MM_DATA/sft/sft_v3_nollama.jsonl \
+      --val $MM_DATA/sft/sft_v3_nollama.val.jsonl --out ckpt/sft --epochs 2 --lr 1e-5 \
       --micro-batch 8 --accum 4 --max-length 2048 --chunked-loss
 """
 from __future__ import annotations

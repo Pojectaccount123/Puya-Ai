@@ -8,7 +8,7 @@ the transliterated corpus and SFT data; they are not a measure of factual qualit
 Usage:
   python -m trackb.score --run $MM_DATA/runs/native16k --data $MM_DATA/tok/qwen35-mayek16k \
       --parquet $MM_DATA/corpus/train/translit-*.parquet --out $MM_DATA/scores/translit_train.parquet
-  python -m trackb.score ... --jsonl $MM_DATA/sft/sft_v2_nollama.jsonl --field completion --out scores/sft.parquet
+  python -m trackb.score ... --jsonl $MM_DATA/sft/sft_v3_nollama.jsonl --field completion --out scores/sft.parquet
 """
 from __future__ import annotations
 

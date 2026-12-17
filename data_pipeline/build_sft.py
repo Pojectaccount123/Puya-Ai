@@ -18,7 +18,8 @@ Sources available now (all native Meetei Mayek):
 Rows whose text shares a word 8-gram with any evaluation set are dropped (decontamination).
 
 Usage:
-  python -m data_pipeline.build_sft --out $MM_DATA/sft/sft_v2.jsonl [--no-nc] [--allow-llama-outputs]
+  python -m data_pipeline.build_sft --out $MM_DATA/sft/sft_v3.jsonl [--no-nc] [--allow-llama-outputs] \
+      --extra $MM_DATA/math/sft_reasoning.jsonl
 """
 from __future__ import annotations
 

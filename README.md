@@ -40,9 +40,10 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
   1.08 bits/byte and SMOL 1.52. Mixing in transliterated text brings these to 0.72 and 0.92.
   Native data is therefore capped at about 4 epochs, and transliterated text fills the budget.
   Details: `trackb/`, [`results/trackb_ablations.md`](results/trackb_ablations.md).
-* **MayekBench v0** uses FLORES+ `mni_Mtei` (gold), SMOL (gold), the BPCC held-out pairs, SIB‑200
-  (gold where FLORES+ covers it), XorQA‑In and GSM8K translated with IndicTrans2. The training
-  data has no 8‑gram overlap with any of them.
+* **MayekBench v0** uses FLORES+ `mni_Mtei` (gold), SMOL (gold), IN22‑Gen and IN22‑Conv (gold),
+  the BPCC held-out pairs, SIB‑200 (gold where FLORES+ covers it), XorQA‑In and GSM8K translated
+  with IndicTrans2 (1,142 problems). The training data has no 8‑gram overlap with any of them
+  (17 IN22 items whose English is also in BPCC train are left out).
   Details: [`docs/DATA_CARD.md`](docs/DATA_CARD.md).
 
 ## Pipeline

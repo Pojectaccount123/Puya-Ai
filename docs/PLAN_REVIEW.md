@@ -226,8 +226,11 @@ idea, §6).
   and 3 of 8 sampled pairs were misaligned. Only its Manipuri side is used, as monolingual text.
   BPCC's human pairs (115K after cleaning) are the parallel data.
 * **IndicTrans2 1B runs on CPU** (about 0.5 sentences/s with 3 threads, beam 4, fp32, 7.3 GB RAM, while sharing the CPU). It
-  translates the GSM8K test set into Mayek here, so no GPU or paid teacher is needed for evaluation
-  data.
+  translated the GSM8K test set (fp32, beam 4) and all 7,473 train questions (int8, greedy, ~5
+  sentences/s) into Mayek here, so no GPU or paid teacher is needed for the math benchmark, the
+  reasoning SFT rows or the GRPO prompts. Its errors need filtering: besides lost numbers, it drops
+  quantity words or turns "half" into "a third". A number-and-quantity-word check keeps 1,142 of
+  1,319 test and 6,286 of 7,473 train problems.
 
 ## 2. What the plan gets right (keep)
 
