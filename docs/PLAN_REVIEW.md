@@ -159,18 +159,21 @@ idea, §6).
 ### 1.9 Added after building the corpus and tokenizer
 
 * **"Transliterated ≤ native" cannot be satisfied.** After cleaning, native Mayek is 14.1M
-  characters (about 6.7M commercially usable) and transliterated Mayek is 240M characters, roughly
+  characters (about 6.7M commercially usable) and transliterated Mayek is 239M characters, roughly
   1:17. The working rule is to **upsample native data** (several epochs) inside a mixture dominated
   by transliterated text. The Track B ablations (`results/trackb_ablations.md`) measure whether
   transliterated data helps or hurts held‑out native text.
 * **Vocabulary extension beats the 2.0 tok/word target.** With continued‑BPE merges appended to
-  Qwen3.5's tokenizer (`tokenizer/extend.py`), native Mayek costs:
-  * 2.15 tok/word with 4K new tokens;
-  * 1.91 with 8K;
-  * **1.73 with 16K**;
-  * 1.60 with 32K.
+  Qwen3.5's tokenizer (`tokenizer/extend.py`), held‑out native Mayek costs:
+  * 1.98 tok/word with 4K new tokens;
+  * 1.77 with 8K;
+  * **1.62 with 16K**;
+  * 1.50 with 32K.
 
-  Non‑Mayek text tokenizes byte‑for‑byte as before.
+  Non‑Mayek text tokenizes byte‑for‑byte as before. These are the v2 numbers. Native text is only
+  6% of the words, and learning merges on raw counts (v1: 2.16 / 1.92 / 1.74 / 1.60) tuned the
+  vocabulary to transliterated spelling. Weighting native counts 12x saves about 7% of tokens on
+  native text, both in domain and on SMOL, at no cost on transliterated text.
 
   One trap came up while building it. The `tokenizers` library re‑numbers special tokens when the
   vocabulary grows, which moved Qwen's `<|endoftext|>` and `<|im_*|>` ids and collided them with new
@@ -212,7 +215,7 @@ Several parts of the plan should stay as they are:
 
 | # | Where | What | Status |
 |---|---|---|---|
-| 0 | CPU (this repo) | Data collection with provenance, transliterator + CER, cleaned/tagged corpus, tokenizer extension, MayekBench v0, from‑scratch small models (Track B), pipeline scripts tested end‑to‑end on tiny models | corpus, tokenizer, eval sets, CPT/SFT/GRPO scripts done; ablations running; CER blocked on gated FLORES+ |
+| 0 | CPU (this repo) | Data collection with provenance, transliterator + CER, cleaned/tagged corpus, tokenizer extension, MayekBench v0, from‑scratch small models (Track B), pipeline scripts tested end‑to‑end on tiny models | corpus v2, tokenizer v2, eval sets, CPT/SFT/GRPO scripts done; transliterator round-trip CER 1.5% (native) / 2.0% (SMOL); ablations running; human-reference CER blocked on gated FLORES+ |
 | 1 | GPU, about 1 hour | Baselines: Sarvam‑30B, Qwen3.5‑2B/4B, Gemma‑4‑E4B on MayekBench v0 | `bench/run_bench.py`, `bench/lm_bpb.py` |
 | 2 | GPU, about 6–8 h A100 (2.5 h for the 0.8B pilot) | Qwen3.5‑2B‑Base + 16K Mayek tokens: Stage‑1 embeddings, then full‑parameter CPT (200M tokens, 30% English/math replay) | `training/cpt.py`, `notebooks/mayek_gpu_pipeline.ipynb` |
 | 3 | GPU, about 2 h | SFT R1 (Mayek instructions) + R2 (Mayek question → English reasoning → Mayek answer) | data built here |

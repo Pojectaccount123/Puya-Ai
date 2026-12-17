@@ -13,14 +13,22 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
   The only open model with native Mayek tokens is **Sarvam‑30B/105B** (2.0 tokens/word).
   Details: [`results/fertility_base_tokenizers.md`](results/fertility_base_tokenizers.md).
 * **Our Mayek vocabulary extension fixes this without touching other languages.** Continued‑BPE
-  merges appended to Qwen3.5's tokenizer bring Mayek down to **1.73 tokens/word with 16K new
-  tokens** (1.60 with 32K), better than Sarvam's native vocabulary. English, code, Hindi, Bengali and
+  merges appended to Qwen3.5's tokenizer bring held-out native Mayek down to **1.62 tokens/word
+  with 16K new tokens** (1.50 with 32K; even 4K new tokens beat Sarvam's native vocabulary). Merges
+  are learned with native text upweighted 12x, which saves 7% of tokens on native text compared
+  with raw counts at no cost on transliterated text. English, code, Hindi, Bengali and
   Chinese tokenize exactly as before, and special‑token ids are unchanged.
   Details: [`results/fertility_extended.md`](results/fertility_extended.md).
+* **The extension helps before any training.** With mean‑initialised new embeddings, Qwen3.5‑0.8B
+  goes from 2.07 to 1.51 bits per byte on held‑out native Mayek (SMOL: 2.19 to 1.50) while
+  reading 10x fewer tokens. Details: [`results/bench_lm_bpb.jsonl`](results/bench_lm_bpb.jsonl).
 * **Native Meetei Mayek text is scarce**: 14M characters after cleaning, against 240M characters of
   Bengali‑script Manipuri. A syllable‑aware **Bengali→Mayek transliterator** (`mayek/translit.py`)
   with legacy‑font repair is therefore a core component. It handles lonsum codas, onset clusters
-  and the NUNG/NGOU‑LONSUM rule, which existing converters get wrong.
+  and the NUNG/NGOU‑LONSUM rule, which existing converters get wrong, and lets a native‑text
+  lexicon pick the spelling where native writers vary. Round trip native → Bengali → Mayek:
+  **1.5% CER on native text, 2.0% on SMOL** (0.8% / 0.7% ignoring optional spelling variants).
+  Details: [`docs/DATA_CARD.md`](docs/DATA_CARD.md) §1.1.
 * **MayekBench v0** is built from openly available sets: SMOL (gold Mayek), FLORES‑200, SIB‑200 and
   XorQA‑In (converted to Mayek). The training data has no 8‑gram overlap with any of them.
   Details: [`docs/DATA_CARD.md`](docs/DATA_CARD.md).

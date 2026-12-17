@@ -200,8 +200,10 @@ def main():
     ap.add_argument("--corpus", default="/home/user/mm_data/corpus/train")
     ap.add_argument("--max-chars", type=int, default=None)
     ap.add_argument("--n-new", type=int, default=32000)
-    ap.add_argument("--keep", type=int, nargs="*", default=[8000, 16000, 24000, 32000])
+    ap.add_argument("--keep", type=int, nargs="*", default=[4000, 8000, 16000, 24000, 32000])
     ap.add_argument("--out", default="/home/user/mm_data/tokenizers")
+    ap.add_argument("--native-weight", type=float, default=12.0,
+                    help="multiply native word counts by this when learning merges")
     ap.add_argument("--merges", default=None, help="reuse a saved <tag>-mayek-merges.json instead of learning")
     args = ap.parse_args()
     from transformers import AutoTokenizer
@@ -212,7 +214,12 @@ def main():
         merges = [tuple(m) for m in json.load(open(args.merges))]
     else:
         base = AutoTokenizer.from_pretrained(args.base)
-        words = word_counts(iter_corpus_text(args.corpus, args.max_chars))
+        # native Mayek is the target script but only ~6% of the words: upweight it so merges follow
+        # native spelling (w=12 -> native fertility 1.73 -> 1.61 at 16K, transliterated unchanged)
+        words = word_counts(iter_corpus_text(args.corpus, args.max_chars, categories=("translit",)))
+        native = word_counts(iter_corpus_text(args.corpus, args.max_chars, categories=("native",)))
+        for w, c in native.items():
+            words[w] += int(round(c * args.native_weight))
         print(f"word types {len(words)}, tokens {sum(words.values())}", flush=True)
         merges, _ = learn_merges(base, words, args.n_new)
         print(f"learned {len(merges)} merges", flush=True)

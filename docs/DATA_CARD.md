@@ -4,7 +4,7 @@ This card covers every dataset this project downloads, builds or evaluates on. R
 stored in the repository: it lives under `$MM_DATA` (default `/home/user/mm_data`) and is rebuilt by
 the scripts named below.
 
-## 1. Pretraining corpus v1 (`data_pipeline/build_corpus.py`)
+## 1. Pretraining corpus v2 (`data_pipeline/build_corpus.py`)
 
 The pipeline runs these steps in order:
 
@@ -27,16 +27,18 @@ The pipeline runs these steps in order:
 | FineWeb-2 `mni_Mtei` (filtered-out split, re-cleaned) | native | ODC-By-1.0 | 2,756 | 1.62M |
 | ManipuriGPT-Corpus v1.1, Mayek part | native | **non-commercial** (inherits CC-BY-NC) | 92,838 | 7.23M |
 | ManipuriGPT-Corpus v1.0, Mayek part | native | **CC-BY-NC-4.0** | 1,817 | 0.14M |
-| MWirelabs Meitei monolingual | translit | CC-BY-SA-4.0 | 1,409,251 | 211.07M |
-| HPLT 2.0 `mni_Beng` | translit | CC0-1.0 | 2,466 | 8.18M |
-| FineWeb-2 `mni_Beng` | translit | ODC-By-1.0 | 2,431 | 6.72M |
-| ManipuriGPT-Corpus v1.1, Bengali part | translit | **non-commercial** | — | 5.6M |
-| Sangraha verified `mni` | translit | CC-BY-4.0 | 877 | 3.57M |
-| MADLAD-400 `mni` clean + noisy | translit | ODC-By-1.0 | 1,026 | 5.09M |
+| MWirelabs Meitei monolingual | translit | CC-BY-SA-4.0 | 1,408,110 | 209.74M |
+| HPLT 2.0 `mni_Beng` | translit | CC0-1.0 | 2,465 | 8.14M |
+| FineWeb-2 `mni_Beng` | translit | ODC-By-1.0 | 2,431 | 6.68M |
+| ManipuriGPT-Corpus v1.1, Bengali part | translit | **non-commercial** | 39,769 | 5.55M |
+| Sangraha verified `mni` | translit | CC-BY-4.0 | 877 | 3.55M |
+| MADLAD-400 `mni` clean + noisy | translit | ODC-By-1.0 | 1,026 | 5.07M |
 
 Totals: native 14.09M train characters, of which about 6.7M are commercially usable;
-transliterated 240.2M train characters. Full per-source counts are in
-`results/corpus_v1_stats.json`. Pass `--no-nc` to every builder to produce a commercially clean
+transliterated 238.7M train characters. Full per-source counts are in
+`results/corpus_v2_stats.json`. Corpus v2 differs from v1 only in the transliterator (§1.1): about
+5% of transliterated words changed, and the share of transliterated word tokens found in the native
+lexicon rose by 0.7-1.0 points in every source. Pass `--no-nc` to every builder to produce a commercially clean
 corpus.
 
 Known issues:
@@ -44,13 +46,33 @@ Known issues:
 * About half of MWirelabs is damaged by legacy-font conversion. The repair step recovers most of
   it, and lines that cannot be repaired are dropped.
 * MWirelabs shard 0 is sorted alphabetically, so it is used at sentence level only.
-* All transliterated text follows one consistent spelling convention, while native writers use
-  several. Treat transliterated text as useful but stylistically narrow.
+* Transliterated text follows one spelling convention except where the native lexicon gives clear
+  (2x) evidence for another spelling of the same word, while native writers use several. Treat
+  transliterated text as useful but stylistically narrow.
 * There is no human-verified CER for the transliterator yet. It needs the gated FLORES+ `mni_Mtei`.
-  The proxy metric, lexicon coverage on held-out native words, is 69.8%.
+  The round-trip proxy is in §1.1.
 * The native-to-transliterated ratio is about 1:17. The original plan's rule that transliterated
   text should not exceed native text cannot be met, so native data is upsampled instead (see the
   Track B ablations).
+
+### 1.1 Transliterator round-trip evaluation (`bench/translit_roundtrip.py`)
+
+Native Mayek text is mapped to Bengali-script Manipuri as it is normally printed (`mayek/reverse.py`)
+and transliterated back. The error rate measures the decisions Bengali script leaves implicit (coda
+vs. onset, lonsum vs. apun, ꯏ vs. ꯢ vs. ꯌ, NUNG vs. NGOU LONSUM, final -ꯥ). "Normalized" ignores
+ꯢ/ꯏ and the optional final -ꯥ after suffix consonants, both of which native writers vary on.
+
+| set | v1 CER / WER | v2 CER / WER | v2 normalized CER / WER |
+|---|---:|---:|---:|
+| native test split (577 docs) | 2.16 / 12.82 | 1.52 / 8.84 | 0.77 / 4.36 |
+| SMOL (863 gold sentences) | 2.99 / 17.55 | 2.01 / 12.15 | 0.74 / 4.16 |
+
+v2 changes, each decided from native word counts: the glide য় after a vowel may become ꯌ when the
+lexicon prefers it (ꯃꯈꯣꯌꯅꯥ 1,126 vs ꯃꯈꯣꯏꯅꯥ 111); ং after independent ꯏ/ꯎ is NUNG (ꯏꯪ 7,189 vs
+ꯏꯡ 159 tokens); word-final -া after a lonsum-capable consonant may be dropped when the lexicon
+prefers it (ꯍꯥꯏꯅ 2,440 vs ꯍꯥꯏꯅꯥ 402). Remaining errors are mostly words that native text spells
+both ways (ꯑꯃ / ꯑꯃꯥ). This is a proxy: the reverse mapping is ours, so it cannot catch errors
+the two directions share.
 
 ### Bridge documents (`data_pipeline/build_bridge.py`)
 
@@ -62,9 +84,12 @@ links the two languages.
 
 ## 2. Tokenizer extension data
 
-The continued-BPE merges in `tokenizer/extend.py` are learned on the corpus v1 train split: native
-plus transliterated text, 1.03M word types and 41.0M word tokens. Validation and test splits are
-never used.
+The continued-BPE merges in `tokenizer/extend.py` (tokenizers v2) are learned on the corpus v2
+train split: 1.02M word types; 38.7M transliterated word tokens plus 2.34M native word tokens
+counted 12 times, so native Mayek is about 42% of the weight instead of 6%. Validation and test
+splits are never used. On held-out native text this cuts 16K-token fertility from 1.74 to 1.62
+tokens/word (SMOL: 1.86 to 1.72) with no loss on transliterated text
+(`results/fertility_extended.md`).
 
 ## 3. SFT data (`data_pipeline/build_sft.py`)
 
@@ -85,7 +110,7 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 
 | set | size | reference quality | license |
 |---|---:|---|---|
-| Corpus v1 native test split | 577 docs, 0.24 MB | native | per source |
+| Corpus native test split | 577 docs, 0.24 MB | native | per source |
 | SMOL smolsent en↔mni-Mtei | 863 pairs | **gold** (written natively in Mayek) | CC-BY-4.0 |
 | FLORES-200 en↔mni dev / devtest (via IndicGenBench) | 997 / 1,012 | silver: human Bengali-script translation, transliterated by our pipeline | CC-BY-SA-4.0 |
 | SIB-200 topic classification | 701 / 99 / 204 | silver (same FLORES sentences) | CC-BY-SA-4.0 |
@@ -93,7 +118,7 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 | GSM8K-mni test | pending | LLM-translated, number-checked; needs human spot checks | MIT |
 
 Decontamination: word 8-grams of every set above are removed from the corpus and from SFT data. A
-check of corpus v1 against the FLORES, SIB and XorQA sets found **zero** overlapping 8-grams among
+check of the corpus against the FLORES, SIB and XorQA sets found **zero** overlapping 8-grams among
 25,254.
 
 ## 5. Not yet accessible (gated on Hugging Face; need the owner to accept terms)
