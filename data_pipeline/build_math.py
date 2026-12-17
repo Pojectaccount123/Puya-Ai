@@ -65,13 +65,14 @@ def main():
     ap.add_argument("--no-solutions", action="store_true", help="train split: translate questions only")
     ap.add_argument("--splits", nargs="*", default=["test", "train"])
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--beams", type=int, default=4, help="IndicTrans2 beam size (1 = greedy, ~3x faster)")
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     if args.backend == "it2":
         from data_pipeline.translate_it2 import IT2Translator
 
-        tr = IT2Translator(args.model)
+        tr = IT2Translator(args.model, beams=args.beams)
     else:
         from data_pipeline.translate_llm import Translator, flores_few_shot
 

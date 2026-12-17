@@ -63,7 +63,8 @@ class IT2Translator:
         self.ip = IndicProcessor(inference=True)
         self.tgt, self.batch, self.beams, self.max_len = tgt_lang, batch, beams, max_len
         os.makedirs(os.path.join(MM, "cache"), exist_ok=True)
-        self.cache_path = os.path.join(MM, "cache", f"it2_{model.split('/')[-1]}_{tgt_lang}.jsonl")
+        suffix = "" if beams == 4 else f"_b{beams}"  # separate caches per decoding setting
+        self.cache_path = os.path.join(MM, "cache", f"it2_{model.split('/')[-1]}_{tgt_lang}{suffix}.jsonl")
         self.cache: dict[str, str] = {}
         if os.path.exists(self.cache_path):
             for line in open(self.cache_path, encoding="utf-8"):

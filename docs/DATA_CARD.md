@@ -150,11 +150,18 @@ links the two languages.
 
 ## 2. Tokenizer extension data
 
-The continued-BPE merges in `tokenizer/extend.py` (tokenizers v2) are learned on the corpus v2
-train split: 1.02M word types; 38.7M transliterated word tokens plus 2.34M native word tokens
-counted 12 times, so native Mayek is about 42% of the weight instead of 6%. Validation and test
-splits are never used. On held-out native text this cuts 16K-token fertility from 1.74 to 1.62
-tokens/word (SMOL: 1.86 to 1.72) with no loss on transliterated text
+The continued-BPE merges in `tokenizer/extend.py` (tokenizers v3) are learned on the corpus v3 train
+split. Word counts come from three sources:
+
+* transliterated text, counted once;
+* web native Mayek, counted 12 times;
+* the Mayek side of the BPCC train pairs, counted 12 times.
+
+In total that is 1.21M word types and 114.7M weighted word tokens, so human-written Mayek carries
+about half of the weight. Validation and test splits are never used.
+
+At 16K new tokens, tokens per word on held-out text are: SMOL 1.65, FLORES+ devtest 1.74, BPCC test
+1.70, web Mayek 1.62. Tokenizer v2 scored 1.72 / 1.76 / 1.77 / 1.62 on the same sets
 (`results/fertility_extended.md`).
 
 ## 3. SFT data (`data_pipeline/build_sft.py`)
