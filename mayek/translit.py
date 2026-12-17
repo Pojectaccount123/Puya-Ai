@@ -108,13 +108,14 @@ class Transliterator:
     lexicon : Counter of native Mayek word frequencies (optional).  When given, ambiguous positions
         (bare mid-word consonants that may be codas, ꯏ vs ꯢ after vowels) are resolved by picking
         the attested candidate with the highest frequency.
-    digits : 'mayek' to convert Bengali/ASCII digits to Mayek digits, 'keep' to leave them.
+    digits : Bengali digits always become Mayek digits (native Mayek text uses Mayek digits ~14:1
+        over ASCII in IndicCorp).  'all_mayek' also converts ASCII digits; 'keep' leaves ASCII as is.
     """
 
     def __init__(
         self,
         lexicon: Counter | None = None,
-        digits: str = "mayek",
+        digits: str = "keep",
         max_candidates: int = 64,
         charlm=None,
         charlm_margin: float = 2.0,
@@ -353,7 +354,7 @@ class Transliterator:
         text = self._ZW.sub("", unicodedata.normalize("NFC", text))
         out = self._BENG_RUN.sub(lambda m: self.word(m.group(0)), text)
         out = out.replace("\u0964", S.CHEIKHEI).replace("\u0965", S.CHEIKHEI)
-        if self.digits == "mayek":
+        if self.digits == "all_mayek":  # also convert ASCII digits
             out = S.to_mayek_digits(out)
         return out
 
