@@ -48,17 +48,37 @@ def jl(name):
 
 
 class LM:
-    def __init__(self, path, device, tokenizer=None, trust_remote_code=False, load_4bit=False):
+    def __init__(self, path, device, tokenizer=None, trust_remote_code=False, load_4bit=False, adapter=None):
         from transformers import AutoTokenizer
 
         from training.cpt import load_model
 
-        self.tok = AutoTokenizer.from_pretrained(tokenizer or path, trust_remote_code=trust_remote_code)
-        self.model = load_model(path, trust_remote_code=trust_remote_code, load_4bit=load_4bit)
+        self.tok = AutoTokenizer.from_pretrained(tokenizer or adapter or path, trust_remote_code=trust_remote_code)
+        self.model = load_model(path, trust_remote_code=trust_remote_code, load_4bit=load_4bit, adapter=adapter)
         if not load_4bit:
             self.model = self.model.to(device)
         self.model.eval()
         self.device = device
+        for attr in ("bos", "eos", "pad"):  # some tokenizer files omit special tokens the model config has
+            tid = getattr(self.model.config, f"{attr}_token_id", None)
+            tid = tid[0] if isinstance(tid, list) else tid
+            if getattr(self.tok, f"{attr}_token") is None and tid is not None:
+                setattr(self.tok, f"{attr}_token", self.tok.convert_ids_to_tokens(tid))
+        self.native_chat = False
+        self.stops = ["<|im_end|>"]
+        self.mt_prompt = "default"
+
+    def chat(self, content: str, think: bool = False) -> str:
+        """User turn -> prompt.  Our models use training/chat_format; other groups' models
+        (--native-chat) use their own tokenizer's chat template, as they were trained."""
+        if not self.native_chat:
+            return render_prompt([{"role": "user", "content": content}], think=think)
+        return self.tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False,
+                                            add_generation_prompt=True)
+
+    def use_native_chat(self):
+        self.native_chat = True
+        self.stops = [s for s in ["<|im_end|>", "<end_of_turn>", "<|eot_id|>", "</s>", self.tok.eos_token] if s]
 
     @torch.no_grad()
     def loglik(self, context: str, continuations: list[str]) -> list[tuple[float, int]]:
@@ -94,7 +114,10 @@ class LM:
         for i in range(0, len(prompts), batch):
             enc = self.tok(prompts[i:i + batch], return_tensors="pt", padding=True, add_special_tokens=False).to(self.device)
             with torch.autocast(device_type=self.device, dtype=torch.bfloat16):
-                g = self.model.generate(**enc, max_new_tokens=max_new, do_sample=False, pad_token_id=self.tok.pad_token_id)
+                # stop_strings ends each row at its first stop string (base models otherwise always
+                # decode max_new tokens); the text is still cut at the stop string below
+                g = self.model.generate(**enc, max_new_tokens=max_new, do_sample=False, pad_token_id=self.tok.pad_token_id,
+                                        stop_strings=stop or None, tokenizer=self.tok)
             for row in g[:, enc["input_ids"].shape[1]:]:
                 t = self.tok.decode(row, skip_special_tokens=False)
                 for s in stop:
@@ -124,7 +147,7 @@ def task_sib(lm: LM, limit=None, shots=5, chat=False, perturb=False):
         sent = shuffle_words(r["mni_mtei"], prng) if perturb else r["mni_mtei"]
         ctx += f"Sentence: {sent}\nTopic:"
         if chat:
-            ctx = render_prompt([{"role": "user", "content": ctx}], think=False)
+            ctx = lm.chat(ctx)
         scores = lm.loglik(ctx, [" " + l for l in SIB_LABELS])
         s = [x[0] for x in scores]
         sn = [x[0] / len(l.encode()) for x, l in zip(scores, SIB_LABELS)]
@@ -140,11 +163,8 @@ def _chrf(hyps, refs):
     return CHRF(word_order=2).corpus_score(hyps, [refs]).score
 
 
-def task_mt(lm: LM, direction: str, limit=None, chat=False, batch=8):
-    demos = sorted(jl("flores_dev.jsonl"), key=lambda r: abs(len(r["en"]) - 100))[:4]
-    src_k, tgt_k = ("en", "mni_mtei") if direction == "en2mni" else ("mni_mtei", "en")
-    names = {"en": "English", "mni_mtei": "Manipuri (Meetei Mayek)"}
-    res = {}
+def mt_sets(limit=None):
+    """(name, rows) of every MT test set; rows[:limit] is the same subset for every system."""
     sets = [("flores", jl("flores_devtest.jsonl")), ("smol", jl("smol.jsonl"))]
     bp = os.path.join(MM, "parallel", "bpcc_test.jsonl")
     if os.path.exists(bp):
@@ -152,28 +172,53 @@ def task_mt(lm: LM, direction: str, limit=None, chat=False, batch=8):
     for name in ("in22_gen", "in22_conv"):  # gated (ai4bharat/IN22-*), gold Mayek; see bench/build_eval_sets.py
         if os.path.exists(os.path.join(MM, "bench", f"{name}.jsonl")):
             sets.append((name.replace("_", ""), jl(f"{name}.jsonl")))
-    for set_name, rows in sets:
-        rows = rows[:limit]
-        if chat:
+    return [(n, rows[:limit]) for n, rows in sets]
+
+
+def mt_scores(direction: str, set_name: str, hyps: list[str], refs: list[str]) -> dict:
+    res = {f"mt_{direction}_{set_name}_chrf": _chrf(hyps, refs)}
+    if direction == "en2mni":
+        from mayek.orthography import normalize_orthography as no
+        from mayek.script import mayek_purity
+
+        res[f"mt_{direction}_{set_name}_chrf_norm"] = _chrf([no(h) for h in hyps], [no(r) for r in refs])
+        res[f"mt_{direction}_{set_name}_script_ok"] = sum(mayek_purity(h) >= 0.8 for h in hyps) / max(1, len(hyps))
+        from mayek.script import dominant_script
+
+        beng = sum(dominant_script(h) == "Beng" for h in hyps) / max(1, len(hyps))
+        if beng > 0.2:  # a system that writes Manipuri in Bengali script: also score it after our
+            from mayek.translit import beng_to_mayek  # Bengali->Mayek transliterator (benefit of the doubt)
+
+            res[f"mt_{direction}_{set_name}_bengali_share"] = beng
+            res[f"mt_{direction}_{set_name}_chrf_translit"] = _chrf([beng_to_mayek(h) for h in hyps], refs)
+    res[f"mt_{direction}_{set_name}_n"] = len(hyps)
+    res[f"mt_{direction}_{set_name}_sample"] = hyps[:2]
+    return res
+
+
+def task_mt(lm: LM, direction: str, limit=None, chat=False, batch=8):
+    demos = sorted(jl("flores_dev.jsonl"), key=lambda r: abs(len(r["en"]) - 100))[:4]
+    src_k, tgt_k = ("en", "mni_mtei") if direction == "en2mni" else ("mni_mtei", "en")
+    names = {"en": "English", "mni_mtei": "Manipuri (Meetei Mayek)"}
+    res = {}
+    for set_name, rows in mt_sets(limit):
+        if chat and lm.mt_prompt == "sarvam":  # Sarvam-Translate's documented format (model card)
+            lang = "Manipuri" if tgt_k == "mni_mtei" else "English"
+            prompts = [lm.tok.apply_chat_template([{"role": "system", "content": f"Translate the text below to {lang}."},
+                                                   {"role": "user", "content": r[src_k]}],
+                                                  tokenize=False, add_generation_prompt=True) for r in rows]
+            stop = lm.stops
+        elif chat:
             instr = f"Translate the following {names[src_k]} text into {names[tgt_k]}. Output only the translation."
-            prompts = [render_prompt([{"role": "user", "content": f"{instr}\n\n{r[src_k]}"}], think=False) for r in rows]
-            stop = ["<|im_end|>"]
+            prompts = [lm.chat(f"{instr}\n\n{r[src_k]}") for r in rows]
+            stop = lm.stops
         else:
             shot = "".join(f"{names[src_k]}: {d[src_k]}\n{names[tgt_k]}: {d[tgt_k]}\n\n" for d in demos)
             prompts = [shot + f"{names[src_k]}: {r[src_k]}\n{names[tgt_k]}:" for r in rows]
             stop = ["\n", "<|endoftext|>", "<|im_end|>"]
         max_new = 256 if tgt_k == "en" else 192  # extended tokenizers need fewer; base Qwen needs ~14 tok/word
         hyps = lm.generate(prompts, max_new, stop, batch=batch)
-        refs = [r[tgt_k] for r in rows]
-        res[f"mt_{direction}_{set_name}_chrf"] = _chrf(hyps, refs)
-        if tgt_k == "mni_mtei":
-            from mayek.orthography import normalize_orthography as no
-            from mayek.script import mayek_purity
-
-            res[f"mt_{direction}_{set_name}_chrf_norm"] = _chrf([no(h) for h in hyps], [no(r) for r in refs])
-            res[f"mt_{direction}_{set_name}_script_ok"] = sum(mayek_purity(h) >= 0.8 for h in hyps) / max(1, len(hyps))
-        res[f"mt_{direction}_{set_name}_n"] = len(rows)
-        res[f"mt_{direction}_{set_name}_sample"] = hyps[:2]
+        res.update(mt_scores(direction, set_name, hyps, [r[tgt_k] for r in rows]))
     return res
 
 
@@ -198,17 +243,25 @@ def main():
     ap.add_argument("--tokenizer", default=None)
     ap.add_argument("--tasks", nargs="*", default=["sib", "sib_shuffled", "mt_en2mni", "mt_mni2en"])
     ap.add_argument("--chat", action="store_true", help="use the chat format (instruct / SFT models)")
+    ap.add_argument("--native-chat", action="store_true", help="with --chat: the model's own chat template (other groups' models)")
+    ap.add_argument("--mt-prompt", choices=["default", "sarvam"], default="default",
+                    help="sarvam: Sarvam-Translate's documented system prompt (with --chat --native-chat)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--trust-remote-code", action="store_true", help="needed for e.g. sarvamai/sarvam-30b")
     ap.add_argument("--load-4bit", action="store_true", help="bitsandbytes NF4 (large baselines on one GPU)")
+    ap.add_argument("--adapter", default=None, help="PEFT LoRA repo to merge into --model (other groups' fine-tunes)")
+    ap.add_argument("--name", default=None, help="label for the results row (default: --adapter or --model)")
     ap.add_argument("--out", default="results/mayekbench.jsonl")
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    lm = LM(args.model, device, args.tokenizer, args.trust_remote_code, args.load_4bit)
-    res = {"model": args.model, "chat": args.chat, "limit": args.limit}
+    lm = LM(args.model, device, args.tokenizer, args.trust_remote_code, args.load_4bit, args.adapter)
+    if args.native_chat:
+        lm.use_native_chat()
+    lm.mt_prompt = args.mt_prompt
+    res = {"model": args.name or args.adapter or args.model, "chat": args.chat, "limit": args.limit}
     t0 = time.time()
     for t in args.tasks:
         if t in ("sib", "sib_shuffled"):

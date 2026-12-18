@@ -124,9 +124,49 @@ def build_trainer_cls():
     return CPTTrainer
 
 
-def load_model(path, dtype=torch.bfloat16, attn="sdpa", trust_remote_code=False, load_4bit=False):
+def load_model(path, dtype=torch.bfloat16, attn="sdpa", trust_remote_code=False, load_4bit=False, adapter=None):
     """Text-only causal LM; Qwen3.5 multimodal checkpoints load as Qwen3_5ForCausalLM.
-    trust_remote_code / load_4bit are for evaluation baselines such as Sarvam-30B."""
+    trust_remote_code / load_4bit / adapter (a PEFT LoRA repo, merged into `path`) are for
+    evaluation baselines such as Sarvam-30B or other groups' Manipuri fine-tunes."""
+    model = _load_base(path, dtype, attn, trust_remote_code, load_4bit)
+    if adapter:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, _fix_adapter(adapter))
+        model = model if load_4bit else model.merge_and_unload()
+    return model
+
+
+def _fix_adapter(adapter):
+    """Some published adapters save LoRA weights for more modules than their config lists, and
+    PEFT then silently drops them.  Evaluate the model as trained: patch target_modules in a
+    local copy (nothing is re-uploaded)."""
+    import json
+    import shutil
+    import struct
+    import tempfile
+
+    from huggingface_hub import snapshot_download
+
+    src = adapter if os.path.isdir(adapter) else snapshot_download(adapter)
+    with open(os.path.join(src, "adapter_model.safetensors"), "rb") as f:
+        keys = json.loads(f.read(struct.unpack("<Q", f.read(8))[0])).keys()
+    mods = sorted({k.split(".")[-3] for k in keys if ".lora_" in k})
+    cfg = json.load(open(os.path.join(src, "adapter_config.json")))
+    tm = cfg.get("target_modules")
+    if not mods or (isinstance(tm, list) and set(mods) <= set(tm)):
+        return src
+    print(f"[adapter] {adapter}: config targets {tm}, weights cover {mods}; using the weights")
+    dst = tempfile.mkdtemp(prefix="adapter_")
+    for n in os.listdir(src):
+        if n != "adapter_config.json":
+            shutil.copy(os.path.join(src, n), dst)
+    cfg["target_modules"] = mods
+    json.dump(cfg, open(os.path.join(dst, "adapter_config.json"), "w"))
+    return dst
+
+
+def _load_base(path, dtype, attn, trust_remote_code, load_4bit):
     from transformers import AutoConfig, AutoModelForCausalLM
 
     kw = {"dtype": dtype, "attn_implementation": attn}

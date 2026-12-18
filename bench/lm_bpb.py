@@ -46,9 +46,9 @@ def load_eval_docs(name: str, max_docs: int | None = None) -> list[str]:
 
 
 @torch.no_grad()
-def _score_long(model, ids, window, device, dtype):
-    """Sliding-window NLL (nats) of ids[1:] given everything before (ids[0] is the prefix token)."""
-    nll, n, stride, prev_end = 0.0, 0, window // 2, 1
+def _score_long(model, ids, window, device, dtype, p0=1):
+    """Sliding-window NLL (nats) of ids[p0:] given everything before (ids[:p0] is the prefix)."""
+    nll, n, stride, prev_end = 0.0, 0, window // 2, p0
     for start in range(0, max(1, len(ids) - 1), stride):
         end = min(start + window, len(ids))
         x = torch.tensor([ids[start:end]], device=device)
@@ -65,15 +65,21 @@ def _score_long(model, ids, window, device, dtype):
 
 
 @torch.no_grad()
-def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16, batch_tokens=2048):
-    """Bits-per-byte over docs; short docs are batched (right-padded, padding never scored)."""
-    prefix = tok.bos_token_id if tok.bos_token_id is not None else (tok.eos_token_id or 0)
-    enc = [[prefix] + tok.encode(d, add_special_tokens=False) for d in docs]
+def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16, batch_tokens=2048, prefix_ids=None):
+    """Bits-per-byte over docs; short docs are batched (right-padded, padding never scored).
+    prefix_ids (default: the model's BOS, else EOS) are context only, never scored."""
+    if not prefix_ids:
+        bos = tok.bos_token_id if tok.bos_token_id is not None else getattr(model.config, "bos_token_id", None)
+        eos = tok.eos_token_id if tok.eos_token_id is not None else getattr(model.config, "eos_token_id", None)
+        eos = eos[0] if isinstance(eos, list) else eos
+        prefix_ids = [bos if bos is not None else (eos or 0)]
+    p0, prefix = len(prefix_ids), prefix_ids[0]
+    enc = [list(prefix_ids) + tok.encode(d, add_special_tokens=False) for d in docs]
     tot_nll, tot_tok = 0.0, 0
     short = sorted((i for i, e in enumerate(enc) if len(e) <= window), key=lambda i: len(enc[i]))
     for i, e in enumerate(enc):
         if len(e) > window:
-            a, b = _score_long(model, e, window, device, dtype)
+            a, b = _score_long(model, e, window, device, dtype, p0)
             tot_nll, tot_tok = tot_nll + a, tot_tok + b
     j = 0
     while j < len(short):
@@ -92,8 +98,8 @@ def score_docs(model, tok, docs, window=1024, device="cpu", dtype=torch.bfloat16
         with torch.autocast(device_type=device, dtype=dtype):
             logits = model(input_ids=x, attention_mask=mask).logits
         for r, e in enumerate(batch):  # per row: never materialize [batch, T, vocab] in float32
-            n = len(e) - 1
-            lp = torch.log_softmax(logits[r, :n].float(), -1).gather(-1, x[r, 1:n + 1, None])[:, 0]
+            n = len(e) - p0
+            lp = torch.log_softmax(logits[r, p0 - 1:len(e) - 1].float(), -1).gather(-1, x[r, p0:len(e), None])[:, 0]
             tot_nll -= float(lp.sum())
             tot_tok += n
         del logits
@@ -112,21 +118,25 @@ def main():
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--trust-remote-code", action="store_true", help="needed for e.g. sarvamai/sarvam-30b")
     ap.add_argument("--load-4bit", action="store_true", help="bitsandbytes NF4 (large baselines on one GPU)")
+    ap.add_argument("--adapter", default=None, help="PEFT LoRA repo to merge into --model (other groups' fine-tunes)")
+    ap.add_argument("--name", default=None, help="label for the results row (default: --adapter or --model)")
+    ap.add_argument("--prefix", default=None, help="comma-separated context tokens before each doc, e.g. '<s>,<meitei>'")
     ap.add_argument("--out", default="results/bench_lm_bpb.jsonl")
     args = ap.parse_args()
     from transformers import AutoTokenizer
 
     from training.cpt import load_model
 
-    tok = AutoTokenizer.from_pretrained(args.tokenizer or args.model, trust_remote_code=args.trust_remote_code)
+    tok = AutoTokenizer.from_pretrained(args.tokenizer or args.adapter or args.model, trust_remote_code=args.trust_remote_code)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.set_num_threads(args.threads)
-    model = load_model(args.model, trust_remote_code=args.trust_remote_code, load_4bit=args.load_4bit)
+    model = load_model(args.model, trust_remote_code=args.trust_remote_code, load_4bit=args.load_4bit, adapter=args.adapter)
     model = (model if args.load_4bit else model.to(device)).eval()
     docs = load_eval_docs(args.data, args.max_docs)
     t0 = time.time()
-    bpb, ntok, nbytes = score_docs(model, tok, docs, args.window, device)
-    r = {"model": args.model, "data": args.data, "docs": len(docs), "bytes": nbytes, "tokens": ntok,
+    prefix_ids = [tok.convert_tokens_to_ids(t) for t in args.prefix.split(",")] if args.prefix else None
+    bpb, ntok, nbytes = score_docs(model, tok, docs, args.window, device, prefix_ids=prefix_ids)
+    r = {"model": args.name or args.adapter or args.model, "prefix": args.prefix, "data": args.data, "docs": len(docs), "bytes": nbytes, "tokens": ntok,
          "bytes_per_token": nbytes / max(1, ntok), "bpb": bpb, "seconds": round(time.time() - t0)}
     print(json.dumps(r))
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
