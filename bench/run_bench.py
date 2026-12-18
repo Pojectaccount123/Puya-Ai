@@ -47,6 +47,13 @@ def jl(name):
     return [json.loads(l) for l in open(os.path.join(BENCH, name), encoding="utf-8")]
 
 
+# prompt strings copied from model cards: name -> (format with {system} and {user}, system text)
+CARD_FORMATS = {
+    "mishanm": ("<|system|>{system}<|user|>{user}<|assistant|>",  # MISHANM/Manipuri_text_generation_Llama3_8B_instruct
+                "You are a Manipuri language expert and linguist, with same knowledge give response in Manipuri language."),
+}
+
+
 class LM:
     def __init__(self, path, device, tokenizer=None, trust_remote_code=False, load_4bit=False, adapter=None):
         from transformers import AutoTokenizer
@@ -67,10 +74,13 @@ class LM:
         self.native_chat = False
         self.stops = ["<|im_end|>"]
         self.mt_prompt = "default"
+        self.chat_format, self.system = None, ""
 
     def chat(self, content: str, think: bool = False) -> str:
         """User turn -> prompt.  Our models use training/chat_format; other groups' models
         (--native-chat) use their own tokenizer's chat template, as they were trained."""
+        if self.chat_format:  # a plain prompt string documented on a model card
+            return self.chat_format.format(system=self.system, user=content)
         if not self.native_chat:
             return render_prompt([{"role": "user", "content": content}], think=think)
         return self.tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False,
@@ -78,7 +88,8 @@ class LM:
 
     def use_native_chat(self):
         self.native_chat = True
-        self.stops = [s for s in ["<|im_end|>", "<end_of_turn>", "<|eot_id|>", "</s>", self.tok.eos_token] if s]
+        self.stops = [s for s in ["<|im_end|>", "<end_of_turn>", "<|eot_id|>", "<|end_of_text|>", "</s>", "<|user|>",
+                                  self.tok.eos_token] if s]
 
     @torch.no_grad()
     def loglik(self, context: str, continuations: list[str]) -> list[tuple[float, int]]:
@@ -244,6 +255,8 @@ def main():
     ap.add_argument("--tasks", nargs="*", default=["sib", "sib_shuffled", "mt_en2mni", "mt_mni2en"])
     ap.add_argument("--chat", action="store_true", help="use the chat format (instruct / SFT models)")
     ap.add_argument("--native-chat", action="store_true", help="with --chat: the model's own chat template (other groups' models)")
+    ap.add_argument("--chat-format", choices=sorted(CARD_FORMATS), default=None,
+                    help="a prompt format documented on a model card (for models without a usable chat template)")
     ap.add_argument("--mt-prompt", choices=["default", "sarvam"], default="default",
                     help="sarvam: Sarvam-Translate's documented system prompt (with --chat --native-chat)")
     ap.add_argument("--limit", type=int, default=None)
@@ -261,6 +274,9 @@ def main():
     if args.native_chat:
         lm.use_native_chat()
     lm.mt_prompt = args.mt_prompt
+    if args.chat_format:
+        lm.use_native_chat()  # the model's own stop tokens
+        lm.chat_format, lm.system = CARD_FORMATS[args.chat_format]
     res = {"model": args.name or args.adapter or args.model, "chat": args.chat, "limit": args.limit}
     t0 = time.time()
     for t in args.tasks:
