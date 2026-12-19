@@ -9,16 +9,17 @@ const fs = require("node:fs");
     const src = fs.readFileSync(resolve(__dirname, svgName), "utf8");
     const [vw, vh] = src.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
     const h = Math.round(width * vh / vw);
+    const tmp = resolve(__dirname, `_export_${outName}.html`);      // a real file, so the browser may load the SVG
+    fs.writeFileSync(tmp, `<style>html,body{margin:0;background:${bg || "transparent"}}img{display:block;width:${width}px;height:${h}px}</style><img src="${svgName}">`);
     const page = await browser.newPage({ viewport: { width, height: h }, deviceScaleFactor: 1 });
-    await page.setContent(`<style>html,body{margin:0;background:${bg || "transparent"}}img{display:block;width:${width}px;height:${h}px}</style><img src="${pathToFileURL(resolve(__dirname, svgName)).href}">`);
-    await page.waitForTimeout(150);
+    await page.goto(pathToFileURL(tmp).href);
+    await page.evaluate(() => Promise.all([...document.images].map(i => i.decode())));   // fail loudly if the SVG did not load
     await page.screenshot({ path: resolve(__dirname, outName), omitBackground: !bg });
+    fs.unlinkSync(tmp);
     await page.close();
   };
   await png("meiteilon-mark.svg", "meiteilon-mark-512.png", 512);
   await png("meiteilon-mark.svg", "favicon-32.png", 32);
-  await png("meiteilon-mark.svg", "favicon-48.png", 48);
-  await png("meiteilon-mark.svg", "favicon-16.png", 16);
   await png("meiteilon-logo.svg", "meiteilon-logo.png", 2400);
   await png("meiteilon-logo-dark.svg", "meiteilon-logo-dark.png", 2400);
   await png("meiteilon-logo-on-red.svg", "meiteilon-logo-on-red.png", 2400);
