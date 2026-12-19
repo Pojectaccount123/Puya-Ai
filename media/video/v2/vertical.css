@@ -62,3 +62,7 @@ html, body { width: 1080px; height: 1920px; }
 #endp { top: 1130px; font-size: 32px; }
 #endu { top: 1195px; font-size: 24px; }
 #fine { left: 60px; right: 60px; bottom: 360px; font-size: 20px; }
+
+/* MeiteiLon AI lockup stays at the top for the whole video; scenes sit below it */
+#brand { position: absolute; left: 50%; top: 24px; width: 600px; transform: translateX(-50%); z-index: 50; }
+.scene { top: 120px; }
