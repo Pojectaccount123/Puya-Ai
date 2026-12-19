@@ -97,7 +97,8 @@ python -m voice.assistant --wav question.wav --out answer.wav
 python -m voice.assistant --chat                        # several turns in a row
 ```
 
-The three models download on first use (about 6 GB). Recognition takes a second or two and the
+The three models download on first use (about 6 GB). After that it needs no internet at all: switch
+the network off and it keeps working. Recognition takes a second or two and the
 answer is spoken in a female or male voice (`--voice F` or `M`). For live conversation a GPU is
 recommended; on a CPU the spoken answer takes longer than it lasts.
 

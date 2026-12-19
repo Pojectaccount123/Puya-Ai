@@ -17,6 +17,8 @@ SENTENCE_END = re.compile(r"(?<=[꯫।.!?])\s+")
 class Thinker:
     def __init__(self, model: str = DEFAULT_MODEL, device: str | None = None, dtype=None):
         from transformers import AutoModelForCausalLM, AutoTokenizer
+        from voice.hub import local_or_repo
+        model = local_or_repo(model, ("config.json", "model.safetensors", "tokenizer.json"))
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.tok = AutoTokenizer.from_pretrained(model)
         self.model = AutoModelForCausalLM.from_pretrained(model, dtype=dtype or torch.bfloat16).to(self.device).eval()

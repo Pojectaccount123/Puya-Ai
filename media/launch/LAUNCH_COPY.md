@@ -89,7 +89,9 @@ loud. It is Meitei Mayek the whole way through, with no romanisation and no Beng
 To our knowledge, as of December 2026, this is the first open voice assistant that listens and speaks
 Manipuri in Meitei Mayek. If you know of an earlier one, please tell us and we will correct this.
 
-Everything runs on your own computer, so what you say stays there. The models download once, about 6 GB.
+No internet needed. Everything runs on your own computer, so what you say stays there, and it keeps
+working when the network doesn't. The models download once, about 6 GB. After that we ran the whole
+thing with the network switched off, and it answered the same.
 
 About the demo. The questions are real recordings from the IndicVoices dataset (CC BY 4.0). The
 transcripts, the replies and the spoken answers are unedited outputs of the three models, and the reply
@@ -111,7 +113,7 @@ It is a young system and it makes mistakes. If you speak Manipuri and hear somet
 0:00 Ask a question, hear the answer
 0:30 A second question
 1:06 Three models, one conversation
-1:13 Runs on your computer
+1:13 No internet needed
 
 The soundtrack is synthesised from code in the repository.
 

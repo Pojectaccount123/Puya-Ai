@@ -50,7 +50,9 @@ class Speaker:
     def __init__(self, repo: str = "Chingkheinganba/meiteilon-tts-web", threads: int | None = None):
         import onnxruntime as ort
         from meiteilon.frontend.tokenizer import Tokenizer
-        folder = Path(repo)
+        from voice.hub import local_or_repo
+        folder = Path(local_or_repo(repo, ("meta.json", "text.onnx", "prosody.onnx", "flow.onnx", "vocoder.onnx"),
+                                    ["*.onnx", "meta.json"]))
         if not folder.is_dir():
             from huggingface_hub import snapshot_download
             folder = Path(snapshot_download(repo, allow_patterns=["*.onnx", "meta.json"]))

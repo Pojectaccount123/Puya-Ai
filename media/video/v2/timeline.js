@@ -70,7 +70,7 @@
 
   // ---------- end mark ----------
   const marks = Array.from({ length: 5 }, () => { const i = document.createElement("i"); $("#endmark").appendChild(i); return i; });
-  $("#fine").textContent = V.fine;
+  $("#fine").textContent = V.fine + " The models are downloaded once; after that it needs no internet.";
 
   const inR = (r, t) => t >= r[0] && t < r[1];
   const fadeUp = (d, p, dist = 24) => css(d, { opacity: p, transform: `translateY(${(1 - p) * dist}px)` });
