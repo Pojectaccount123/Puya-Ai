@@ -22,14 +22,39 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png"
       },
-      "permissions": ["android.permission.RECORD_AUDIO"],
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
-      ["expo-font", { "fonts": ["./assets/fonts/NotoSansMeeteiMayek-Regular.ttf"] }],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/NotoSansMeeteiMayek-Regular.ttf"
+          ]
+        }
+      ],
       "expo-asset",
-      ["llama.rn", { "enableEntitlements": false, "enableOpenCLAndHexagon": false }],
-      ["expo-build-properties", { "ios": { "deploymentTarget": "16.4" } }],
+      [
+        "llama.rn",
+        {
+          "enableEntitlements": false,
+          "enableOpenCLAndHexagon": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "16.4"
+          },
+          "android": {
+            "useLegacyPackaging": true
+          }
+        }
+      ],
       "./plugins/withArm64Only"
     ]
   }

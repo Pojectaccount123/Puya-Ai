@@ -36,7 +36,19 @@ jobs:
       - name: Build release APK (arm64)
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
-      - run: cp android/app/build/outputs/apk/release/app-release.apk MeiteiLon-android-arm64.apk
+      # Sign with all three schemes (v1 JAR, v2, v3). Gradle signs only v2 when minSdk >= 24,
+      # and some phone makers' installers still expect the v1 signature.
+      - name: Sign with v1 + v2 + v3
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android \
+            --ks-key-alias androiddebugkey --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out MeiteiLon-android-arm64.apk android/app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --verbose --min-sdk-version 18 MeiteiLon-android-arm64.apk | tee verify.txt
+          grep -q "v1 scheme (JAR signing): true" verify.txt
+          grep -q "v2 scheme (APK Signature Scheme v2): true" verify.txt
+          "$BT/aapt2" dump badging MeiteiLon-android-arm64.apk | grep -E "^package:|sdkVersion|native-code"
       # archive: false publishes the file itself, so a phone can install it without unzipping
       - uses: actions/upload-artifact@v7
         with:
