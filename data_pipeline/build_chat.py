@@ -6,7 +6,9 @@ expect long, task-style prompts, and it had no short questions of the kind peopl
 v4 changes the data, not the recipe:
 
   alpaca_meiteilon  filtered: no self-referential AI refusals, no OpenAI mentions, no code, no rhyme or
-                    haiku tasks, no rows that are mostly Latin script; then sampled (--alpaca-rows)
+                    haiku tasks, no rows that are mostly Latin script; then sampled (--alpaca-rows), and
+                    misspellings corrected: full consonants written for lonsum letters, ꯌ for ꯏ
+                    (data_pipeline/spelling.py; the v3 model copied them)
   bpcc_mt           all of it, each row with an instruction drawn from several wordings, the apps' own
                     wording first (v3 used one fixed sentence); gsm8k_translated kept as it is
   bpcc_extra_mt     BPCC pairs v3 did not train on: the everyday set (short requests and questions)
@@ -50,6 +52,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from data_pipeline import chat_seed as CS  # noqa: E402
 from data_pipeline.build_math import BOXED_INSTR  # noqa: E402
+from data_pipeline.spelling import Speller, clean_counts  # noqa: E402
 from data_pipeline.build_corpus import eval_ngrams  # noqa: E402
 from data_pipeline.build_sft import MT_EN2MNI, MT_MNI2EN, row  # noqa: E402
 from mayek import script as S  # noqa: E402
@@ -196,6 +199,15 @@ def dialog_rows(it2: dict, n_names: int = 8) -> list[dict]:
     return out
 
 
+def fix_spelling(rows: list[dict], speller: Speller, sources: set[str], stats) -> None:
+    """Correct full consonants written for lonsum letters (and ꯌ for ꯏ) in rows of the given sources, in place."""
+    for r in rows:
+        if r["source"] in sources:
+            r["prompt"], a = speller.fix_text(r["prompt"])
+            r["completion"], b = speller.fix_text(r["completion"])
+            stats["spelling_fixed_" + r["source"]] += a + b
+
+
 def single_turn_pairs(rows: list[dict], sources: set[str]) -> list[tuple[str, str, str]]:
     """(question, answer, licence) for one-turn, non-thinking Mayek rows of the given sources."""
     out = []
@@ -314,6 +326,11 @@ def reword_mt(rows: list[dict], rng) -> list[dict]:
     return out
 
 
+def _tidy(text: str) -> str:
+    """No space before punctuation (ILCI writes "word ." and "ꯋꯥꯍꯩ ꯫")."""
+    return re.sub(r"\s+([.,!?;:꯫])", r"\1", text).strip()
+
+
 def extra_mt_rows(path: str, subsets: set[str], used: list[dict], rng) -> list[dict]:
     """BPCC train pairs of the given sources that v3 did not train on, one direction each.
     The everyday set (bpcc_h_daily) is short requests and questions like the ones typed into the apps."""
@@ -321,12 +338,12 @@ def extra_mt_rows(path: str, subsets: set[str], used: list[dict], rng) -> list[d
     for r in used:
         p = mt_pair(r)
         if p:
-            seen.add(p[0].strip())
+            seen.add(_tidy(p[0]))
     out = []
     with open(path, encoding="utf-8") as f:
         for line in f:
             x = json.loads(line)
-            en, mni = (re.sub(r"\s+([.,!?;:꯫])", r"\1", x[k]).strip() for k in ("en", "mni"))   # ILCI: "word ." -> "word."
+            en, mni = _tidy(x["en"]), _tidy(x["mni"])
             if x["source"] not in subsets or not en or not mni or en in seen:
                 continue
             seen.add(en)
@@ -498,7 +515,7 @@ def main():
     ap.add_argument("--alpaca-rows", type=int, default=36000)
     ap.add_argument("--mt-rows", type=int, default=30000, help="BPCC translation rows (v3 has 29,681: all of them)")
     ap.add_argument("--bpcc", default=os.path.join(os.environ.get("MM_DATA", ""), "parallel", "bpcc_train.jsonl"),
-                    help="BPCC train pairs ($MM_DATA/parallel/bpcc_train.jsonl)")
+                    help="BPCC train pairs ($MM_DATA/parallel/bpcc_train.jsonl): extra translation rows and the spelling lexicon")
     ap.add_argument("--extra-mt-sources", default="bpcc_h_daily,bpcc_ilci",
                     help="BPCC sources whose pairs v3 did not use are added as translation rows ('' for none)")
     ap.add_argument("--par-rows", default="4000,4000", help="multi-sentence translation rows: BPCC joined,conversation answers")
@@ -513,6 +530,8 @@ def main():
     stats = collections.Counter()
 
     rows, bpcc = load_base(args.base, args.alpaca_rows, args.mt_rows, rng, stats)
+    speller = Speller(clean_counts(args.bpcc, os.path.join(args.chat, "chat_mni.jsonl.gz")))
+    fix_spelling(rows, speller, {"alpaca_meiteilon"}, stats)
     rows += reword_mt(bpcc, rng)
     if args.extra_mt_sources:
         rows += extra_mt_rows(args.bpcc, set(args.extra_mt_sources.split(",")), bpcc, rng)
@@ -530,6 +549,7 @@ def main():
     wiki = os.path.join(args.chat, "wiki_qa.jsonl.gz")
     if os.path.exists(wiki):
         rows += wiki_rows(wiki)
+        fix_spelling(rows, speller, {"wiki_qa"}, stats)
     rows += history_rows(rows, args.history_rows, rng)
 
     grams = eval_ngrams()

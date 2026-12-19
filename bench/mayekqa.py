@@ -186,7 +186,9 @@ def back_translate(texts: list[str], model: str, beams: int = 4, batch: int = 16
     return ["\n".join(done[s] for s in ss) for ss in split]
 
 
-def summarize(rows: list[dict]) -> dict:
+def summarize(rows: list[dict], speller=None) -> dict:
+    """Accuracy per category and answer statistics. With a speller (data_pipeline.spelling), also the
+    words per 1,000 written with a full consonant for a lonsum letter, or ꯌ for ꯏ."""
     from mayek import script as S
 
     def acc(cat):
@@ -198,7 +200,15 @@ def summarize(rows: list[dict]) -> dict:
             "manipur": acc(("manipur",)), "taught": acc(("taught",)), "behaviour": acc(("behaviour",)),
             "refusal_rate": round(100 * sum(x["refusal"] for x in plain) / max(1, len(plain)), 1),
             "answers_in_mayek": round(100 * sum(S.mayek_purity(x["answer"]) >= 0.8 for x in rows) / len(rows), 1),
-            "mean_answer_chars": round(sum(len(x["answer"]) for x in rows) / len(rows))}
+            "mean_answer_chars": round(sum(len(x["answer"]) for x in rows) / len(rows)),
+            **misspelt(speller, [x["answer"] for x in rows])}
+
+
+def misspelt(speller, texts: list[str]) -> dict:
+    if speller is None:
+        return {}
+    n, errs = speller.errors(texts)
+    return {"misspelt_per_1000_words": round(1000 * len(errs) / max(1, n), 1)}
 
 
 def main():
@@ -239,6 +249,8 @@ def main():
     runs = [[json.loads(l) for l in open(p, encoding="utf-8")] for p in a.answers]
     flat = [r["answer"] for run in runs for r in run]
     backs = back_translate(flat, a.bt_model)
+    from data_pipeline.spelling import default_speller
+    speller = default_speller()   # needs $MM_DATA/parallel/bpcc_train.jsonl; skipped without it
     report, k = {}, 0
     for path, run in zip(a.answers, runs):
         rows = []
@@ -250,7 +262,7 @@ def main():
         with open(path.replace(".jsonl", ".scored.jsonl"), "w", encoding="utf-8") as f:
             for row in rows:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
-        report[run[0]["model"] if run else path] = summarize(rows)
+        report[run[0]["model"] if run else path] = summarize(rows, speller)
     print(json.dumps(report, indent=1, ensure_ascii=False))
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

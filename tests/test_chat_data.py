@@ -153,15 +153,18 @@ def test_extra_mt_rows(tmp_path):
     import random
     from data_pipeline.build_sft import row
     used = [row("v3", "bpcc_mt", "cc-by-4.0", "mt_en2mni",
-                [{"role": "user", "content": f"{B.APP_EN2MNI}\n\nwhat time is it"}], "ꯀꯔꯤ ꯃꯇꯝ ꯑꯣꯏꯔꯦ")]
+                [{"role": "user", "content": f"{B.APP_EN2MNI}\n\nwhat time is it"}], "ꯀꯔꯤ ꯃꯇꯝ ꯑꯣꯏꯔꯦ"),
+            row("v3b", "bpcc_mt", "cc0-1.0", "mt_en2mni",
+                [{"role": "user", "content": f"{B.APP_EN2MNI}\n\nRain fell ."}], "ꯅꯣꯡ ꯆꯨꯈꯤ ꯫")]
     pairs = [{"id": "a", "source": "bpcc_h_daily", "license": "cc-by-4.0", "en": "what time is it", "mni": "ꯀꯔꯤ ꯃꯇꯝ ꯑꯣꯏꯔꯦ"},
              {"id": "b", "source": "bpcc_h_daily", "license": "cc-by-4.0", "en": "play some music", "mni": "ꯏꯁꯩ ꯈꯔ ꯁꯥꯟꯗꯣꯛꯎ"},
              {"id": "c", "source": "bpcc_h", "license": "cc-by-4.0", "en": "The river is long.", "mni": "ꯇꯨꯔꯦꯜ ꯑꯁꯤ ꯁꯥꯡꯏ꯫"},
              {"id": "d", "source": "bpcc_ilci", "license": "cc0-1.0", "en": "play some music", "mni": "ꯏꯁꯩ ꯈꯔ ꯁꯥꯟꯗꯣꯛꯎ"},
-             {"id": "e", "source": "bpcc_ilci", "license": "cc0-1.0", "en": "Water is needed .", "mni": "ꯏꯁꯤꯡ ꯃꯊꯧ ꯇꯥꯏ ꯫"}]
+             {"id": "e", "source": "bpcc_ilci", "license": "cc0-1.0", "en": "Water is needed .", "mni": "ꯏꯁꯤꯡ ꯃꯊꯧ ꯇꯥꯏ ꯫"},
+             {"id": "f", "source": "bpcc_ilci", "license": "cc0-1.0", "en": "Rain fell .", "mni": "ꯅꯣꯡ ꯆꯨꯈꯤ ꯫"}]
     path = tmp_path / "bpcc.jsonl"
     path.write_text("\n".join(json.dumps(p, ensure_ascii=False) for p in pairs), encoding="utf-8")
     out = B.extra_mt_rows(str(path), {"bpcc_h_daily", "bpcc_ilci"}, used, random.Random(0))
-    assert len(out) == 2 and all(r["source"] == "bpcc_extra_mt" for r in out)   # used, other source and repeat dropped
+    assert len(out) == 2 and all(r["source"] == "bpcc_extra_mt" for r in out)   # used (also as "Rain fell ."), other source, repeat
     assert B.mt_pair(out[0]) == ("play some music", "ꯏꯁꯩ ꯈꯔ ꯁꯥꯟꯗꯣꯛꯎ")
     assert B.mt_pair(out[1]) == ("Water is needed.", "ꯏꯁꯤꯡ ꯃꯊꯧ ꯇꯥꯏ꯫")

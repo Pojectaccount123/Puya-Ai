@@ -93,12 +93,17 @@ def main():
         hyps = complete_hf(prompts, a.model, MAX_NEW, a.batch, a.adapter, a.repeat_penalty)
     else:
         hyps = complete_llamacpp(prompts, a.url, MAX_NEW, a.repeat_penalty)
+    from bench.mayekqa import misspelt
+    from data_pipeline.spelling import default_speller
+    speller = default_speller()
     report, samples = {}, {}
     for name in sets:
         for src, tgt in (("en", "mni"), ("mni", "en")):
             k = [i for i, (n, s, _, _) in enumerate(jobs) if n == name and s == src]
             key = f"{name}_{src}2{tgt}"
             report[key] = score([hyps[i] for i in k], [jobs[i][3][tgt] for i in k], tgt)
+            if tgt == "mni":   # lonsum letters written as full consonants, ꯌ for ꯏ
+                report[key].update(misspelt(speller, [hyps[i] for i in k]))
             samples[key] = [{"src": jobs[i][3][src], "out": hyps[i], "ref": jobs[i][3][tgt]} for i in k[:3]]
     name = a.name or a.model or a.url
     out = {"model": name, "repeat_penalty": a.repeat_penalty, "seconds": round(time.time() - t0), "scores": report, "samples": samples}
