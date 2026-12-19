@@ -4,7 +4,7 @@
 
 cues.json: {"duration": 72, "bpm": 90, "key": "D", "mood": "light" | "night",
             "sections": [[start, end, "intro" | "demo" | "quiet" | "lift" | "end"], ...],
-            "whoosh": [t, ...], "tick": [t, ...]}
+            "whoosh": [t, ...], "tick": [t, ...], "keys": [t, ...]}
 
 Layers: warm low-passed pad chords, a felt-piano arpeggio (in "demo" and "lift"), a soft sub on
 downbeats, and a long synthetic reverb. "night" is slower, darker and sparser (for the voice video).
@@ -100,6 +100,15 @@ def tick():
     return np.sin(2 * np.pi * 1320 * t) * np.exp(-t * 90) * 0.35
 
 
+def keyclick(rng):
+    """A soft keyboard press: a short band-limited noise click with a small low thump."""
+    n = int(0.045 * SR)
+    t = np.arange(n) / SR
+    x = bandpass(rng.standard_normal(n), 1800, 6500) * np.exp(-t * 160)
+    x += 0.5 * np.sin(2 * np.pi * rng.uniform(150, 190) * t) * np.exp(-t * 90)
+    return x * 0.5
+
+
 def place(buf, x, t, gain=1.0, pan=0.0):
     i = int(t * SR)
     if i < 0:
@@ -169,10 +178,13 @@ def main():
         place(dry, whoosh(0.9, rng), t - 0.45, 0.05)
     for t in cues.get("tick", []):
         place(dry, tick(), t, 0.10)
+    keys = np.zeros_like(dry)                       # key presses stay dry, close to the listener
+    for t in cues.get("keys", []):
+        place(keys, keyclick(rng), t, rng.uniform(0.05, 0.075), pan=rng.uniform(-0.15, 0.15))
     # reverb
     wet = np.stack([fftconvolve(dry[0], reverb_ir(3.2, 0.9, 1))[: dry.shape[1]],
                     fftconvolve(dry[1], reverb_ir(3.2, 0.9, 2))[: dry.shape[1]]])
-    mix = 0.72 * dry + 0.55 * wet
+    mix = 0.72 * dry + 0.55 * wet + keys
     mix = mix[:, : int(dur * SR)]
     # fades and a gentle master
     n = mix.shape[1]

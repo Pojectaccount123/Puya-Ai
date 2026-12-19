@@ -36,11 +36,11 @@
       return s;
     }).filter(Boolean);
   };
-  // reveal word spans progressively: word i appears when p passes i/n (soft fade per word)
+  // reveal word spans progressively (soft fade per word); every word is fully shown when p reaches 1
   const revealWords = (spans, p, soft = 1.5) => {
     const n = spans.length;
     spans.forEach((s, i) => {
-      const q = clamp((p * n - i) / soft);
+      const q = clamp((p * (n + soft - 1) - i) / soft);
       s.style.opacity = q;
       s.style.filter = q < 1 ? `blur(${(1 - q) * 3}px)` : "none";
     });

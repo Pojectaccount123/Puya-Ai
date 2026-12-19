@@ -107,8 +107,8 @@ def main():
         k += n
         t = end
         if i == 0:
-            scenes["i1"] = [round(t, 3), round(t + 2.6, 3)]
-            t += 2.6
+            scenes["i1"] = [round(t, 3), round(t + 3.4, 3)]
+            t += 3.4
     scenes["pipe"] = [round(t, 3), round(t + 7.6, 3)]; t += 7.6
     scenes["off"] = [round(t, 3), round(t + 4.2, 3)]; t += 4.2
     scenes["end"] = [round(t, 3), round(t + 7.8, 3)]; t += 7.8
@@ -126,7 +126,7 @@ def main():
     # soundtrack: music bed (ducked under speech) + the real voices
     cues = {"duration": duration, "bpm": 72, "key": "A", "mood": "night",
             "sections": [[0, scenes["pipe"][0], "quiet"], [scenes["pipe"][0], scenes["end"][0], "lift"], [scenes["end"][0], duration, "end"]],
-            "whoosh": [scenes["i1"][0], scenes["pipe"][0], scenes["end"][0]], "tick": [e["qb"] + 0.05 for e in ex], "fade_out": 4.0}
+            "whoosh": [scenes["i1"][0], scenes["pipe"][0], scenes["end"][0]], "tick": [x for e in ex for x in (e["qa"] - 0.2, e["qb"] + 0.05)], "fade_out": 4.0}
     with tempfile.TemporaryDirectory() as d:
         cj, mw = os.path.join(d, "cues.json"), os.path.join(d, "music.wav")
         json.dump(cues, open(cj, "w"))

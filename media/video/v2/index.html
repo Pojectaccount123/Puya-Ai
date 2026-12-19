@@ -13,26 +13,64 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 #grain { position: absolute; inset: 0; opacity: .06; mix-blend-mode: screen; pointer-events: none; }
 .scene { position: absolute; inset: 0; visibility: hidden; }
 
-/* conversation stage (shared by both exchanges) */
-#who { position: absolute; top: 250px; left: 0; right: 0; text-align: center; font-size: 22px; letter-spacing: .2em;
-  text-transform: uppercase; font-weight: 600; }
-#wave { position: absolute; left: 0; right: 0; top: 330px; height: 200px; }
-.bar { position: absolute; top: 50%; width: 12px; border-radius: 6px; background: var(--fg); }
-#dots { position: absolute; left: 0; right: 0; top: 410px; display: flex; justify-content: center; gap: 22px; }
-#dots i { width: 18px; height: 18px; border-radius: 50%; background: var(--amber); display: block; }
-#cap { position: absolute; left: 220px; right: 220px; top: 600px; text-align: center; font-size: 50px; line-height: 1.55; }
-#cap .w { color: rgba(244,241,234,.22); transition: none; }
-#capen { position: absolute; left: 260px; right: 260px; top: 830px; text-align: center; font-size: 26px; line-height: 1.5; color: var(--dim); }
-#tag { position: absolute; left: 80px; top: 70px; font-size: 20px; color: var(--dim); letter-spacing: .04em; }
-#tag b { color: var(--fg); font-weight: 600; }
-#clock { position: absolute; right: 80px; top: 70px; font-size: 20px; color: var(--dim); font-family: "JetBrains Mono"; }
+/* the app, shared by both exchanges */
+#steps { position: absolute; left: 120px; top: 250px; width: 540px; }
+.step { position: relative; padding-left: 78px; height: 170px; }
+.step .num { position: absolute; left: 0; top: 4px; width: 52px; height: 52px; border-radius: 50%; border: 2px solid #3a3833;
+  color: #5d5a54; font-weight: 700; font-size: 24px; display: flex; align-items: center; justify-content: center; font-family: "Inter Display"; }
+.step .k { font-family: "Inter Display", "Inter"; font-weight: 700; font-size: 60px; letter-spacing: -0.035em; line-height: 1; color: #4a4844; }
+.step .d { margin-top: 12px; font-size: 22px; line-height: 1.4; color: #4a4844; }
+.step .chip { display: inline-block; margin-left: 16px; vertical-align: 14px; font-size: 14px; font-weight: 600; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--dim); border: 1.5px solid #3a3833; border-radius: 999px; padding: 3px 10px 4px; }
+#win { position: absolute; left: 720px; top: 90px; width: 1080px; height: 900px; background: #141413; border: 1.5px solid #262522;
+  border-radius: 30px; overflow: hidden; box-shadow: 0 50px 140px rgba(0,0,0,.6); }
+#win .tbar { position: absolute; top: 0; left: 0; right: 0; height: 64px; border-bottom: 1px solid #22211f; display: flex; align-items: center; padding: 0 28px; gap: 10px; }
+#win .cd { width: 13px; height: 13px; border-radius: 50%; background: #2b2a27; }
+#win .title { margin-left: 16px; font-size: 19px; color: var(--dim); font-weight: 500; }
+#win .title b { color: var(--fg); font-weight: 600; }
+#view { position: absolute; left: 0; right: 0; top: 64px; bottom: 150px; overflow: hidden; }
+#thread { position: absolute; left: 60px; right: 60px; top: 34px; }
+.xch { margin-bottom: 44px; }
+.ub { display: flex; flex-direction: column; align-items: flex-end; }
+.bub { background: #262420; border-radius: 26px 26px 8px 26px; padding: 18px 28px 22px; max-width: 760px; }
+.vn { display: flex; align-items: center; gap: 14px; height: 40px; }
+.vn svg { flex: none; }
+.vn .mini { position: relative; width: 230px; height: 40px; }
+.vn .mini i { position: absolute; top: 50%; width: 5px; border-radius: 3px; background: var(--fg); }
+.vn .tm { font-family: "JetBrains Mono"; font-size: 18px; color: var(--dim); }
+.ut { font-size: 34px; line-height: 1.45; margin-top: 6px; }
+.ug { margin-top: 10px; font-size: 20px; color: var(--dim); font-style: italic; text-align: right; max-width: 760px; }
+.ab { margin-top: 28px; }
+.ah { display: flex; align-items: center; gap: 14px; font-size: 22px; font-weight: 600; height: 44px; }
+.av { width: 42px; height: 42px; border-radius: 50%; background: var(--amber); color: #141413; display: flex; align-items: center;
+  justify-content: center; font-family: "Mayek"; font-size: 24px; padding-bottom: 2px; }
+.ah .spk { display: flex; gap: 4px; align-items: center; height: 24px; margin-left: 6px; }
+.ah .spk i { width: 4px; border-radius: 2px; background: var(--amber); display: block; }
+.ah .dots { display: flex; gap: 9px; margin-left: 8px; }
+.ah .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); display: block; }
+.ah .sped { font-size: 14px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--dim);
+  border: 1.5px solid #3a3833; border-radius: 999px; padding: 3px 10px 4px; margin-left: 6px; }
+.at { font-size: 31px; line-height: 1.6; margin-top: 10px; }
+.at .w { color: rgba(244,241,234,.24); }
+.ag { margin-top: 12px; font-size: 19px; line-height: 1.5; color: var(--dim); font-style: italic; }
+#ctrl { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; border-top: 1px solid #22211f; }
+#mic { position: absolute; left: 60px; top: 30px; width: 90px; height: 90px; border-radius: 50%; border: 2px solid #3a3833;
+  display: flex; align-items: center; justify-content: center; }
+#mic svg { width: 40px; height: 40px; }
+.ring2 { position: absolute; left: 60px; top: 30px; width: 90px; height: 90px; border-radius: 50%; border: 2px solid var(--amber); }
+#wave { position: absolute; left: 190px; top: 25px; width: 620px; height: 100px; }
+.wb { position: absolute; top: 50%; width: 8px; border-radius: 4px; background: var(--fg); }
+#status { position: absolute; right: 60px; top: 58px; font-size: 26px; color: var(--dim); font-weight: 500; text-align: right; width: 220px; }
 
 /* interlude */
 .big { position: absolute; left: 0; right: 0; text-align: center; font-family: "Inter Display", "Inter"; font-weight: 600;
   font-size: 104px; letter-spacing: -0.035em; }
 .mask { overflow: hidden; display: block; padding-bottom: .1em; }
 .mask > span { display: inline-block; }
-#i1a { top: 380px; } #i1b { top: 520px; color: var(--amber); }
+#i1 { background: var(--bg); }
+#i1a { top: 330px; font-size: 132px; } #i1b { top: 500px; font-size: 132px; }
+.amb { color: var(--amber); }
+#i1c { position: absolute; left: 0; right: 0; top: 720px; text-align: center; font-size: 24px; color: var(--dim); }
 
 /* pipeline */
 #pipe .node { position: absolute; top: 360px; width: 300px; text-align: center; }
@@ -57,11 +95,11 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 /* end */
 #endmark { position: absolute; left: 0; right: 0; top: 250px; display: flex; justify-content: center; gap: 10px; height: 70px; align-items: center; }
 #endmark i { width: 12px; border-radius: 6px; background: var(--amber); display: block; }
-#endt { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font-family: "Inter Display"; font-weight: 700;
-  font-size: 92px; letter-spacing: -0.035em; line-height: 1.08; }
-#ends { position: absolute; left: 0; right: 0; top: 600px; text-align: center; font-size: 22px; color: var(--dim); }
-#endp { position: absolute; left: 0; right: 0; top: 680px; text-align: center; font-size: 30px; }
-#endu { position: absolute; left: 0; right: 0; top: 738px; text-align: center; font-size: 24px; font-family: "JetBrains Mono"; color: var(--dim); }
+#endt { position: absolute; left: 0; right: 0; top: 370px; text-align: center; font-family: "Inter Display"; font-weight: 700;
+  font-size: 104px; letter-spacing: -0.035em; line-height: 1.08; }
+#ends { position: absolute; left: 0; right: 0; top: 620px; text-align: center; font-size: 22px; color: var(--dim); }
+#endp { position: absolute; left: 0; right: 0; top: 700px; text-align: center; font-size: 30px; }
+#endu { position: absolute; left: 0; right: 0; top: 758px; text-align: center; font-size: 24px; font-family: "JetBrains Mono"; color: var(--dim); }
 #fine { position: absolute; left: 200px; right: 200px; bottom: 44px; text-align: center; font-size: 16px; color: #6c6964; line-height: 1.5; }
 </style>
 </head>
@@ -69,18 +107,27 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 <div id="glow"></div>
 
 <section class="scene" id="talk">
-  <div id="tag"><b>MeiteiLon</b> · voice</div>
-  <div id="clock"></div>
-  <div id="who"></div>
-  <div id="wave"></div>
-  <div id="dots"><i></i><i></i><i></i></div>
-  <div id="cap" class="mm"></div>
-  <div id="capen"></div>
+  <div id="steps">
+    <div class="step" id="st0"><div class="num">1</div><div class="k">Listening</div><div class="d">MeiteiLon STT writes down what you say, in Meitei Mayek.</div></div>
+    <div class="step" id="st1"><div class="num">2</div><div class="k">Thinking<span class="chip">sped up</span></div><div class="d">MeiteiLon-2B writes an answer.</div></div>
+    <div class="step" id="st2"><div class="num">3</div><div class="k">Speaking</div><div class="d">MeiteiLon TTS reads it out loud.</div></div>
+  </div>
+  <div id="win">
+    <div class="tbar"><span class="cd"></span><span class="cd"></span><span class="cd"></span><span class="title"><b>MeiteiLon</b> · voice · on this computer</span></div>
+    <div id="view"><div id="thread"></div></div>
+    <div id="ctrl">
+      <div class="ring2" id="rg0"></div><div class="ring2" id="rg1"></div>
+      <div id="mic"><svg viewBox="0 0 48 48" fill="none" stroke="#F4F1EA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="6" width="14" height="24" rx="7"/><path d="M10 23c0 7.7 6.3 14 14 14s14-6.3 14-14M24 37v6"/></svg></div>
+      <div id="wave"></div>
+      <div id="status"></div>
+    </div>
+  </div>
 </section>
 
 <section class="scene" id="i1">
-  <div class="big" id="i1a"><span class="mask"><span>Speak Manipuri.</span></span></div>
-  <div class="big" id="i1b"><span class="mask"><span>It talks back.</span></span></div>
+  <div class="big" id="i1a"><span class="mask"><span>The <span class="amb">first</span> open</span></span></div>
+  <div class="big" id="i1b"><span class="mask"><span>Manipuri voice assistant.</span></span></div>
+  <div id="i1c">To our knowledge, as of December 2026.</div>
 </section>
 
 <section class="scene" id="pipe">
@@ -104,8 +151,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
 <section class="scene" id="end">
   <div id="endmark"></div>
-  <div id="endt">The first open<br>Meitei Mayek voice assistant.</div>
-  <div id="ends">To our knowledge, as of December 2026.</div>
+  <div id="endt">The <span class="amb">first</span> open<br>Manipuri voice assistant.</div>
+  <div id="ends">Listens, thinks and speaks in Meitei Mayek · to our knowledge the first, as of December 2026.</div>
   <div id="endp">MeiteiLon STT · MeiteiLon-2B · MeiteiLon TTS</div>
   <div id="endu">github.com/chingkheinganba231005/Meitei-Mayek-LLM</div>
   <div id="fine"></div>

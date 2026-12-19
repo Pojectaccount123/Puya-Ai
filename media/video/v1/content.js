@@ -147,5 +147,5 @@ window.C = {
   "topic": "Topic test (SIB-200): MeiteiLon <b>50%</b> &nbsp;·&nbsp; next best Manipuri model 17%",
   "note": "Bits per byte on FLORES+ devtest, LLMs only. Sarvam-Translate (7.2) and its Manipuri fine-tune (4.1) are off the chart. Dedicated translation systems still translate better than MeiteiLon. Llama-based models were not tested (gated)."
  },
- "fine": "Real outputs from the MeiteiLon-2B chat model, greedy decoding, cut at sentence ends and otherwise unedited. Questions were machine-translated from English; English lines are IndicTrans2 translations. Typing speed is illustrative. Benchmarks: MayekBench, December 2026."
+ "fine": "Real outputs from the MeiteiLon-2B chat model, greedy decoding, cut at sentence ends and otherwise unedited. Questions were machine-translated from English; English lines are IndicTrans2 translations. Typing, waiting and streaming speeds are illustrative. Benchmarks: MayekBench, December 2026."
 };

@@ -1,15 +1,16 @@
 // Video 2 timeline (voice assistant). Times and audio envelopes come from content.js (window.V),
 // which build_v2.py writes together with the matching soundtrack, so picture and sound line up.
 (function () {
-  const { clamp, lerp, E, prog, $, $$, css, splitWords } = K;
+  const { clamp, lerp, E, prog, $, css, splitWords } = K;
   const V = window.V;
   window.DURATION = V.duration;
   const S = V.scenes;
+  const amber = "#F0B44C", white = "#F4F1EA";
 
-  // ---------- waveform ----------
-  const N = 56, BW = 12, GAPW = 10, X0 = (1920 - (N * BW + (N - 1) * GAPW)) / 2;
+  // ---------- control-bar waveform ----------
+  const N = 44;
   const bars = Array.from({ length: N }, (_, i) => {
-    const d = document.createElement("div"); d.className = "bar"; d.style.left = X0 + i * (BW + GAPW) + "px";
+    const d = document.createElement("div"); d.className = "wb"; d.style.left = i * 14 + "px";
     $("#wave").appendChild(d); return d;
   });
   const envAt = (env, x) => { // x in seconds from the start of the clip, 30 values per second
@@ -21,86 +22,141 @@
   };
   const drawWave = (amp, t, color, idle) => {
     bars.forEach((d, i) => {
-      const c = (i - (N - 1) / 2) / (N * 0.3);
-      const shape = 0.3 + 0.7 * Math.exp(-c * c);
+      const c = (i - (N - 1) / 2) / (N * 0.32);
+      const shape = 0.35 + 0.65 * Math.exp(-c * c);
       const jit = 0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + t * 8.5 + Math.sin(i * 0.37 + t * 1.3) * 3));
-      const h = 14 + Math.min(1, amp * 1.35) * 240 * shape * jit;
-      css(d, { height: h + "px", marginTop: -h / 2 + "px", background: color, opacity: idle ? 0.35 + 0.25 * Math.sin(t * 2.4 + i * 0.2) : 1 });
+      const h = idle ? 8 : 8 + Math.min(1, amp * 1.3) * 88 * shape * jit;
+      css(d, { height: h + "px", marginTop: -h / 2 + "px", background: color, opacity: idle ? 0.28 : 1 });
     });
   };
 
-  // ---------- captions (pre-built, shown one at a time) ----------
-  const cap = $("#cap"), capen = $("#capen");
-  const block = (text, mm) => { const d = document.createElement("div"); d.className = mm ? "mm" : ""; d.textContent = text;
-    d.style.position = "absolute"; d.style.left = d.style.right = "0"; d.style.visibility = "hidden"; return d; };
+  // ---------- the conversation thread ----------
+  const el = (tag, cls, html) => { const d = document.createElement(tag); if (cls) d.className = cls; if (html) d.innerHTML = html; return d; };
+  const MIC = '<svg width="26" height="26" viewBox="0 0 48 48" fill="none" stroke="#F0B44C" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="6" width="14" height="24" rx="7"/><path d="M10 23c0 7.7 6.3 14 14 14s14-6.3 14-14M24 37v6"/></svg>';
   V.ex.forEach(ex => {
-    ex._tr = block(ex.transcript, true); cap.appendChild(ex._tr);
-    ex._trw = splitWords(ex._tr);
-    ex._s = ex.sentences.map(s => { const d = block(s, true); cap.appendChild(d); const w = splitWords(d);
-      let acc = 0; const tot = w.reduce((a, x) => a + x.textContent.length, 0);
-      w.forEach(x => { x._a = acc / tot; acc += x.textContent.length; x._b = acc / tot; }); return { d, w }; });
-    ex._tren = block(ex.transcript_en, false); capen.appendChild(ex._tren);
-    ex._sen = ex.sentences_en.map(s => { const d = block(s, false); capen.appendChild(d); return d; });
+    const x = el("div", "xch");
+    const ub = el("div", "ub"), bub = el("div", "bub");
+    const vn = el("div", "vn", MIC + '<div class="mini"></div><div class="tm"></div>');
+    ex._mini = Array.from({ length: 30 }, (_, i) => { const b = el("i"); b.style.left = i * 7.8 + "px"; vn.querySelector(".mini").appendChild(b); return b; });
+    ex._tm = vn.querySelector(".tm");
+    const ut = el("div", "ut mm"); ut.textContent = ex.transcript;
+    bub.append(vn, ut); ub.append(bub);
+    const ug = el("div", "ug"); ug.textContent = ex.transcript_en; ub.append(ug);
+    const ab = el("div", "ab");
+    const ah = el("div", "ah", '<span class="av">ꯃ</span><span>MeiteiLon</span><span class="dots"><i></i><i></i><i></i></span><span class="sped">sped up</span><span class="spk"><i></i><i></i><i></i><i></i></span>');
+    const at = el("div", "at mm");
+    const ag = el("div", "ag");
+    ag.textContent = [...new Set(ex.sentences_en)].join(" ");
+    ab.append(ah, at, ag);
+    x.append(ub, ab);
+    $("#thread").appendChild(x);
+    // the reply's words, each with the moment it is spoken (by its share of characters within its line)
+    ex._words = [];
+    ex.sentences.forEach((line, j) => {
+      const span = el("span"); span.textContent = line; at.appendChild(span); at.appendChild(document.createTextNode(" "));
+      const ws = splitWords(span); const tot = ws.reduce((a, w) => a + w.textContent.length, 0);
+      const [a, b] = ex.timing[j]; let acc = 0;
+      ws.forEach(w => { w._t = ex.aa + a + (b - a) * acc / tot; acc += w.textContent.length; w._e = ex.aa + a + (b - a) * acc / tot; ex._words.push(w); });
+    });
+    Object.assign(ex, { _x: x, _ub: ub, _ut: ut, _utw: splitWords(ut), _ug: ug, _ab: ab, _ah: ah, _at: at, _ag: ag });
   });
-  const hideAll = () => $$("#cap > div, #capen > div").forEach(d => (d.style.visibility = "hidden"));
-  const showBlock = (d, op = 1) => css(d, { visibility: op > 0.001 ? "visible" : "hidden", opacity: op });
+  let scrollTo = null, extra = [0, 0];   // measured on first use, once the fonts are in
+  const measure = () => {
+    V.ex.forEach(x => [x._ut, x._ab, x._at].forEach(d => css(d, { display: "block" })));
+    const viewH = $("#view").clientHeight;
+    scrollTo = V.ex[1]._x.offsetTop;
+    extra = V.ex.map((x, i) => Math.max(0, x._x.offsetTop + x._x.offsetHeight - (i ? scrollTo : 0) - viewH + 70));
+  };
 
   // ---------- end mark ----------
   const marks = Array.from({ length: 5 }, () => { const i = document.createElement("i"); $("#endmark").appendChild(i); return i; });
   $("#fine").textContent = V.fine;
 
   const inR = (r, t) => t >= r[0] && t < r[1];
-  const amber = "#F0B44C", white = "#F4F1EA";
+  const fadeUp = (d, p, dist = 24) => css(d, { opacity: p, transform: `translateY(${(1 - p) * dist}px)` });
+  const steps = ["#st0", "#st1", "#st2"].map(s => $(s));
+  const setStep = (k, done) => steps.forEach((s, i) => {
+    const on = i === k, past = done.includes(i);
+    css(s.querySelector(".k"), { color: on ? white : past ? "#8E8A83" : "#4a4844" });
+    css(s.querySelector(".d"), { color: on ? "#B9B4AA" : "#4a4844" });
+    css(s.querySelector(".num"), { background: on ? amber : "transparent", color: on ? "#141413" : past ? "#8E8A83" : "#5d5a54",
+      borderColor: on ? amber : past ? "#5d5a54" : "#3a3833" });
+    const chip = s.querySelector(".chip"); if (chip) css(chip, { opacity: on ? 1 : 0 });
+  });
 
   window.renderAt = function (t) {
-    const talking = V.ex.find(ex => t >= ex.start && t < ex.end);
-    hideAll(); // caption blocks carry their own visibility, so clear them on every frame
-    css($("#talk"), { visibility: talking ? "visible" : "hidden" });
+    const e0 = V.ex[0], e1 = V.ex[V.ex.length - 1];
+    const appOn = t >= e0.start && t < e1.end;
+    css($("#talk"), { display: appOn ? "block" : "none", visibility: "visible" });
     for (const k of ["i1", "pipe", "off", "end"]) css($("#" + k), { visibility: inR(S[k], t) ? "visible" : "hidden" });
 
-    if (talking) {
-      const ex = talking;
-      const fadeIn = prog(t, ex.start, ex.start + 0.5), fadeOut = 1 - prog(t, ex.end - 0.5, ex.end, E.inOutCubic);
-      css($("#talk"), { opacity: Math.min(fadeIn, fadeOut) });
-      css($("#tag"), { opacity: 1 });
-      let who = "", whoCol = white, amp = 0, col = white, idle = false, dots = 0;
-      if (t < ex.qa) { idle = true; }
-      else if (t < ex.qb) { who = "You"; amp = envAt(ex.env_q, t - ex.qa); }
-      else if (t < ex.th) { who = "You"; idle = true; }
-      else if (t < ex.aa) { who = "MeiteiLon"; whoCol = amber; dots = 1; }
-      else if (t < ex.ab) { who = "MeiteiLon"; whoCol = amber; col = amber; amp = envAt(ex.env_a, t - ex.aa); }
-      else { who = "MeiteiLon"; whoCol = amber; col = amber; idle = true; }
-      $("#who").textContent = who; css($("#who"), { color: whoCol, opacity: who ? 1 : 0 });
-      css($("#wave"), { opacity: dots ? 0 : 1 });
-      drawWave(amp, t, col, idle);
-      css($("#dots"), { opacity: dots });
-      $$("#dots i").forEach((d, i) => css(d, { transform: `translateY(${-10 * Math.max(0, Math.sin(t * 6 - i * 0.7))}px)`, opacity: 0.45 + 0.55 * Math.max(0, Math.sin(t * 6 - i * 0.7)) }));
+    if (appOn) {
+      css($("#talk"), { opacity: Math.min(prog(t, e0.start, e0.start + 0.6), 1 - prog(t, e1.end - 0.6, e1.end, E.inOutCubic)) });
+      fadeUp($("#win"), prog(t, e0.start, e0.start + 0.9, E.outExpo), 40);
+      css($("#steps"), { opacity: prog(t, 0.3, 1.0) });
+      // the thread scrolls up for the second question, behind the interlude
+      if (scrollTo === null) measure();
+      const pe = x => prog(t, x.aa + 1.2, x.aa + 3.2, E.inOutCubic);
+      const y = lerp(extra[0] * pe(e0), scrollTo + extra[1] * pe(e1), prog(t, S.i1[0] + 0.5, S.i1[1] - 0.3, E.inOutCubic));
+      css($("#thread"), { transform: `translateY(${-y}px)` });
 
-      if (t >= ex.qb && t < ex.aa) {
-        // transcript appears once the person has finished speaking
-        const p = prog(t, ex.qb, ex.qb + 0.7, E.linear);
-        showBlock(ex._tr, 1 - 0.5 * prog(t, ex.th, ex.th + 0.4));
-        ex._trw.forEach((w, i) => { const q = clamp((p * ex._trw.length - i) / 1.5); css(w, { color: `rgba(244,241,234,${0.12 + 0.88 * q})` }); });
-        showBlock(ex._tren, prog(t, ex.qb + 0.5, ex.qb + 1.0) * (1 - 0.5 * prog(t, ex.th, ex.th + 0.4)));
-      }
-      if (t >= ex.aa) {
-        const rel = t - ex.aa;
-        let k = ex.timing.findIndex(([a, b], j) => rel < (ex.timing[j + 1] ? ex.timing[j + 1][0] : Infinity));
-        if (k < 0) k = ex.timing.length - 1;
-        const [a, b] = ex.timing[k], p = clamp((rel - a) / (b - a));
-        const s = ex._s[k];
-        const swap = k > 0 ? prog(rel, a - 0.12, a + 0.2) : prog(t, ex.aa - 0.1, ex.aa + 0.25);
-        showBlock(s.d, swap); css(s.d, { transform: `translateY(${(1 - swap) * 16}px)` });
-        s.w.forEach(w => { const q = clamp((p - w._a) / Math.max(0.02, w._b - w._a)); css(w, { color: `rgba(244,241,234,${0.22 + 0.78 * q})` }); });
-        showBlock(ex._sen[k], swap);
-      }
+      const ex = t < V.ex[1].start ? V.ex[0] : V.ex[1];
+      let step = -1, done = [], amp = 0, col = white, idle = true, status = "Tap to talk";
+      if (t >= ex.qa && t < ex.qb) { step = 0; amp = envAt(ex.env_q, t - ex.qa); idle = false; status = "Listening…"; }
+      else if (t >= ex.qb && t < ex.th) { step = 0; status = "Writing it down…"; }
+      else if (t >= ex.th && t < ex.aa) { step = 1; done = [0]; status = "Thinking…"; }
+      else if (t >= ex.aa && t < ex.ab) { step = 2; done = [0, 1]; amp = envAt(ex.env_a, t - ex.aa); col = amber; idle = false; status = "Speaking…"; }
+      else if (t >= ex.ab) { done = [0, 1, 2]; }
+      setStep(step, done);
+      drawWave(amp, t, col, idle);
+      $("#status").textContent = status;
+      const listening = step === 0 && t < ex.qb;
+      css($("#mic"), { background: listening ? amber : "transparent", borderColor: listening ? amber : "#3a3833" });
+      css($("#mic svg"), { stroke: listening ? "#141413" : white });
+      ["#rg0", "#rg1"].forEach((r, i) => {
+        const ph = (t * 0.9 + i * 0.5) % 1;
+        css($(r), { opacity: listening ? (1 - ph) * 0.6 : 0, transform: `scale(${1 + ph * 0.7})` });
+      });
+
+      V.ex.forEach(x => {
+        // your voice note, then its transcript
+        css(x._x, { visibility: t >= x.qa - 0.05 ? "visible" : "hidden" });
+        fadeUp(x._ub, prog(t, x.qa - 0.05, x.qa + 0.3, E.outExpo), 20);
+        const rec = Math.max(0, Math.min(t, x.qb) - x.qa);
+        x._tm.textContent = `0:${String(Math.floor(rec)).padStart(2, "0")}`;
+        x._mini.forEach((b, i) => {
+          const tt = (i / 30) * (x.qb - x.qa);
+          const a = tt <= rec ? envAt(x.env_q, tt) : 0;
+          const h = 4 + Math.min(1, a * 1.3) * 30;
+          css(b, { height: h + "px", marginTop: -h / 2 + "px", opacity: tt <= rec ? 1 : 0.25 });
+        });
+        const st = prog(t, x.qb + 0.15, x.qb + 0.6, E.linear);
+        css(x._ut, { display: t >= x.qb + 0.1 ? "block" : "none" });
+        x._utw.forEach((w, i) => css(w, { opacity: clamp(st * x._utw.length - i + 1) }));
+        css(x._ug, { opacity: prog(t, x.qb + 0.7, x.qb + 1.1) });
+        // MeiteiLon: thinking, then the answer lights up as it is spoken
+        css(x._ab, { display: t >= x.th ? "block" : "none" });
+        fadeUp(x._ab, prog(t, x.th, x.th + 0.3), 12);
+        const thinking = t >= x.th && t < x.aa;
+        css(x._ah.querySelector(".dots"), { display: thinking ? "flex" : "none" });
+        css(x._ah.querySelector(".sped"), { display: thinking ? "inline" : "none" });
+        x._ah.querySelectorAll(".dots i").forEach((d, i) => css(d, { transform: `translateY(${-7 * Math.max(0, Math.sin(t * 7 - i * 0.8))}px)` }));
+        const speaking = t >= x.aa && t < x.ab;
+        css(x._ah.querySelector(".spk"), { display: speaking ? "flex" : "none" });
+        x._ah.querySelectorAll(".spk i").forEach((d, i) => css(d, { height: 6 + 16 * Math.abs(Math.sin(t * 9 + i * 1.3)) * envAt(x.env_a, t - x.aa) + "px" }));
+        css(x._at, { display: t >= x.aa - 0.05 ? "block" : "none", opacity: prog(t, x.aa - 0.05, x.aa + 0.3) });
+        x._words.forEach(w => { const q = clamp((t - w._t) / Math.max(0.05, w._e - w._t)); css(w, { color: `rgba(244,241,234,${0.24 + 0.76 * q})` }); });
+        css(x._ag, { opacity: prog(t, x.aa + 1.0, x.aa + 1.6) });
+      });
     }
 
-    // ---- interlude ----
+    // ---- interlude: the first ----
     if (inR(S.i1, t)) {
       const [a, b] = S.i1, out = prog(t, b - 0.45, b, E.inOutCubic);
-      css($("#i1a .mask > span"), { transform: `translateY(${(1 - prog(t, a + 0.1, a + 0.75, E.outExpo)) * 110 - out * 110}%)` });
-      css($("#i1b .mask > span"), { transform: `translateY(${(1 - prog(t, a + 0.6, a + 1.25, E.outExpo)) * 110 - out * 110}%)` });
+      css($("#i1"), { opacity: Math.min(prog(t, a, a + 0.3), 1 - out) });
+      css($("#i1a .mask > span"), { transform: `translateY(${(1 - prog(t, a + 0.15, a + 0.8, E.outExpo)) * 110}%)` });
+      css($("#i1b .mask > span"), { transform: `translateY(${(1 - prog(t, a + 0.5, a + 1.15, E.outExpo)) * 110}%)` });
+      css($("#i1c"), { opacity: prog(t, a + 1.2, a + 1.6) });
     }
 
     // ---- pipeline ----
