@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "MeiteiLon",
+    "slug": "meiteilon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F4F1EA",
+    "ios": {
+      "bundleIdentifier": "ai.meiteilon.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "MeiteiLon listens to your question. The recording stays on this phone.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "ai.meiteilon.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#B4232A",
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png"
+      },
+      "permissions": ["android.permission.RECORD_AUDIO"],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      ["expo-font", { "fonts": ["./assets/fonts/NotoSansMeeteiMayek-Regular.ttf"] }],
+      "expo-asset",
+      ["llama.rn", { "enableEntitlements": false, "enableOpenCLAndHexagon": false }],
+      ["expo-build-properties", { "ios": { "deploymentTarget": "16.4" } }],
+      "./plugins/withArm64Only"
+    ]
+  }
+}

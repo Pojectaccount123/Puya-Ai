@@ -1,0 +1,42 @@
+// The voice on the phone: MeiteiLon TTS's four ONNX graphs through ONNX Runtime, driven by the same
+// JavaScript engine as the web app. 16 decoder steps (the web app's CPU setting): about twice as fast as 32.
+
+import { MeiteiLonEngine, wavBytes } from './core/engine.js';
+import type { Ort } from './ort';
+
+// Where the files are: meta.json's text, and each graph as a path native code opens.
+export type MouthFiles = { meta: () => Promise<string>; graph: (name: string) => string };
+
+export const STEPS = 16;
+
+export class Mouth {
+  private engine: MeiteiLonEngine | null = null;
+  private loading: Promise<void> | null = null;
+  private chain: Promise<unknown> = Promise.resolve();
+  private ort: Ort;
+  private files: MouthFiles;
+  constructor(ort: Ort, files: MouthFiles) {
+    this.ort = ort;
+    this.files = files;
+  }
+
+  load(): Promise<void> {
+    this.loading ||= (async () => {
+      const meta = JSON.parse(await this.files.meta());
+      this.engine = await MeiteiLonEngine.create(this.ort, meta, (name: string) => this.files.graph(name), () => ['cpu']);
+    })().catch(e => { this.loading = null; throw e; });
+    return this.loading;
+  }
+
+  // Meitei Mayek text -> 16-bit WAV bytes (24 kHz).
+  // One sentence at a time, in the order asked.
+  speak(text: string, voice: 'F' | 'M' = 'F'): Promise<Uint8Array> {
+    const job = this.chain.then(async () => {
+      await this.load();
+      const out = await this.engine!.synthesize(text, { speaker: voice, style: 'NEWS', nSteps: STEPS } as any);
+      return wavBytes(out.samples, out.sampleRate) as Uint8Array;
+    });
+    this.chain = job.catch(() => undefined);
+    return job;
+  }
+}

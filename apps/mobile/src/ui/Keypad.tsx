@@ -1,0 +1,70 @@
+// An on-screen Meitei Mayek keyboard, for phones without one (the same layout as the web app).
+
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { C, FONT } from './theme';
+
+const LETTERS = Array.from({ length: 45 }, (_, i) => String.fromCodePoint(0xabc0 + i)).filter(c => c !== '꯫').concat('꯭');
+const NUMBERS = Array.from('꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹!?.,()-:');
+const COMBINING = /[ꯣ-ꯪ꯬꯭]/u;
+
+export type Edit = { insert?: string; backspace?: boolean };
+
+export function Keypad({ onKey, onDone }: { onKey: (e: Edit) => void; onDone: () => void }) {
+  const [numbers, setNumbers] = useState(false);
+  const keys = numbers ? NUMBERS : LETTERS;
+  return (
+    <View style={s.pad}>
+      <View style={s.grid}>
+        {keys.map(k => (
+          <Pressable key={k} style={({ pressed }) => [s.key, pressed && s.pressed]} onPress={() => onKey({ insert: k })}>
+            <Text style={s.keyText}>{COMBINING.test(k) ? '◌' + k : k}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={s.row}>
+        <Pressable style={[s.util, { flex: 1.2 }]} onPress={() => setNumbers(n => !n)}>
+          <Text style={s.utilText}>{numbers ? 'ꯀꯁꯂ' : '꯱꯲꯳'}</Text>
+        </Pressable>
+        <Pressable style={[s.util, { flex: 0.8 }]} onPress={() => onKey({ insert: '꯫' })}>
+          <Text style={s.utilText}>꯫</Text>
+        </Pressable>
+        <Pressable style={[s.util, { flex: 3 }]} onPress={() => onKey({ insert: ' ' })}>
+          <Text style={s.utilText}>space</Text>
+        </Pressable>
+        <Pressable style={[s.util, { flex: 1 }]} onPress={() => onKey({ backspace: true })} accessibilityLabel="Delete">
+          <Text style={s.utilText}>⌫</Text>
+        </Pressable>
+        <Pressable style={[s.util, s.done, { flex: 1.3 }]} onPress={onDone}>
+          <Text style={[s.utilText, { color: '#fff' }]}>Done</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+// Applies a key to text at the cursor; returns the new text and cursor.
+export function applyEdit(text: string, sel: { start: number; end: number }, e: Edit) {
+  let { start, end } = sel;
+  if (e.backspace) {
+    if (start === end) {
+      if (start === 0) return { text, cursor: 0 };
+      start -= 1;
+    }
+    return { text: text.slice(0, start) + text.slice(end), cursor: start };
+  }
+  const ins = e.insert ?? '';
+  return { text: text.slice(0, start) + ins + text.slice(end), cursor: start + ins.length };
+}
+
+const s = StyleSheet.create({
+  pad: { backgroundColor: '#ECE7DC', paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, borderTopWidth: 1, borderColor: C.line },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  key: { width: '11.1%', height: 42, alignItems: 'center', justifyContent: 'center' },
+  pressed: { backgroundColor: '#D9D2C4', borderRadius: 8 },
+  keyText: { fontFamily: FONT, fontSize: 20, color: C.ink },
+  row: { flexDirection: 'row', marginTop: 4, paddingHorizontal: 2 },
+  util: { height: 42, marginHorizontal: 2, borderRadius: 8, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  utilText: { fontFamily: FONT, fontSize: 15, color: C.ink },
+  done: { backgroundColor: C.ink },
+});
