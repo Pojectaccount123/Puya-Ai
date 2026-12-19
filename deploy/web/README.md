@@ -21,7 +21,7 @@ models:
 Chat, translate and talk with **MeiteiLon-2B**, an open-weights language model for Manipuri written in
 Meitei Mayek.
 
-- **Chat**: ask anything in Meitei Mayek. Tick *Step-by-step* for maths.
+- **Chat**: ask anything in Meitei Mayek. Turn on *Step by step* for maths.
 - **Translate**: English ↔ Meitei Mayek.
 - **Voice**: ask out loud; MeiteiLon writes down what it heard, answers, and speaks the answer.
 

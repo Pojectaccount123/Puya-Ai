@@ -1,60 +1,90 @@
 // MeiteiLon AI in the browser. Three models, all on this device:
 //   MeiteiLon-2B (llm.js, wllama)  ·  MeiteiLon STT (stt/worker.js)  ·  MeiteiLon TTS (tts/worker.js)
 
-import { Brain, BOXED_INSTR, MODEL_BYTES, sentences, dropListMarker, tidy } from "./llm.js";
+import { Brain, BOXED_INSTR, MODEL_BYTES, sentences, dropListMarker, finalAnswer } from "./llm.js";
 import { Recorder, toSamples } from "./stt/audio.js";
 
 const $ = id => document.getElementById(id);
 const MB = n => Math.round(n / 1048576).toLocaleString();
 const STT_BYTES = 1034 * 1048576, TTS_BYTES = 322 * 1048576;
+const MARK = "meiteilon-mark.svg";
 const brain = new Brain();
-let tab = "chat";
+let mode = "chat";
 
-// ---------------------------------------------------------------- status and setup
-function status(text, error = false) { $("status").textContent = text || ""; $("status").classList.toggle("error", error); }
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const ICON = {
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>',
+};
 
+// ---------------------------------------------------------------- toast
+let toastTimer = 0;
+function status(text, error = false) {
+  const t = $("toast");
+  clearTimeout(toastTimer);
+  if (!text) { t.hidden = true; return; }
+  t.textContent = text;
+  t.classList.toggle("error", error);
+  t.hidden = false;
+  toastTimer = setTimeout(() => { t.hidden = true; }, error ? 9000 : 3200);
+}
+$("toast").onclick = () => { $("toast").hidden = true; };
+
+// ---------------------------------------------------------------- downloads
 const have = { llm: false, stt: false, tts: false };
 const loaded = { llm: 0, stt: 0, tts: 0 };
-const needs = () => (tab === "voice" ? ["llm", "stt", "tts"] : ["llm"]);
+const pending = {};                          // model -> promise while it starts
 const SIZES = { llm: MODEL_BYTES, stt: STT_BYTES, tts: TTS_BYTES };
+const needs = () => (mode === "voice" ? ["llm", "stt", "tts"] : ["llm"]);
 let setupBusy = false;
 
 function refreshSetup() {
-  const missing = needs().filter(k => !have[k]);
-  $("setup").hidden = !missing.length;
-  if (!missing.length) return;
+  const card = $("setup");
+  document.querySelector(`#${mode} .setup-slot`)?.append(card);
+  const missing = needs().filter(k => !have[k] && !pending[k]);
+  card.hidden = !missing.length && !setupBusy;
+  refreshSettings();
+  if (card.hidden || setupBusy) return;
   const bytes = missing.reduce((a, k) => a + SIZES[k], 0);
-  const voice = tab === "voice";
-  $("setupTitle").textContent = voice ? "Download the voice assistant to this device"
-    : "Download MeiteiLon to this device";
+  $("setupTitle").textContent = mode === "voice" ? "Download the voice assistant" : "Download MeiteiLon to start";
   const low = navigator.deviceMemory && navigator.deviceMemory < 8;
-  $("setupNote").textContent = `${(bytes / 1e9).toFixed(1)} GB, downloaded once and kept in this browser. `
-    + (low ? "This device may not have enough memory; a computer with 8 GB or more works best." : "");
-  $("setupGo").disabled = setupBusy;
-  $("setupGo").textContent = setupBusy ? "Downloading…" : "Download";
+  $("setupNote").textContent = low
+    ? `${(bytes / 1e9).toFixed(1)} GB, once. This device may be short of memory; a computer with 8 GB or more works best.`
+    : `${(bytes / 1e9).toFixed(1)} GB, once. After that it runs on this device.`;
+  $("setupGo").disabled = false;
+  $("setupGo").textContent = "Download";
 }
 
 function progress() {
-  const keys = needs().filter(k => setupBusy || !have[k]);
+  const keys = needs();
   const total = keys.reduce((a, k) => a + SIZES[k], 0);
   const got = keys.reduce((a, k) => a + (have[k] ? SIZES[k] : Math.min(loaded[k], SIZES[k])), 0);
   const bar = document.querySelector("#setup .bar");
   bar.hidden = false;
   bar.querySelector("i").style.width = `${Math.round(100 * got / total)}%`;
-  status(`Downloading… ${MB(got)} of ${MB(total)} MB`);
+  $("setupNote").textContent = `${MB(got)} of ${MB(total)} MB`;
 }
 
 async function setup() {
   if (setupBusy) return;
-  setupBusy = true; refreshSetup();
+  setupBusy = true;
+  $("setupGo").disabled = true; $("setupGo").textContent = "Downloading…";
+  $("setupTitle").textContent = mode === "voice" ? "Downloading the voice assistant" : "Downloading MeiteiLon";
+  progress();
   try {
-    const jobs = [];
-    if (!have.llm) jobs.push(loadBrain());
-    if (tab === "voice") { if (!have.stt) jobs.push(stt.load()); if (!have.tts) jobs.push(tts.load()); }
+    const jobs = [start("llm")];
+    if (mode === "voice") jobs.push(start("stt"), start("tts"));
     await Promise.all(jobs);
-    status("Ready. Everything now runs on this device.");
+    status("Ready. MeiteiLon now runs on this device.");
   } catch (e) {
-    status(`The download stopped (${e.message || e}). Check the connection and try again.`, true);
+    const full = /space|quota/i.test(`${e?.name} ${e?.message}`);
+    status(full ? "There isn't enough free storage on this device for the models. Free up some space and try again."
+      : `The download stopped (${e.message || e}). Check the connection and try again.`, true);
   } finally {
     setupBusy = false;
     document.querySelector("#setup .bar").hidden = true;
@@ -63,33 +93,24 @@ async function setup() {
 }
 $("setupGo").onclick = setup;
 
-async function loadBrain() {
-  await brain.load((got, total) => { loaded.llm = got; progress(); });
-  have.llm = true;
-}
-
-// ---------------------------------------------------------------- workers: speech in and out
+// ---------------------------------------------------------------- speech workers
 function workerClient(url, name, onProgressBytes) {
-  let worker, ready = null, next = 1;
+  let ready = null, next = 1, cachedCb = null;
   const jobs = new Map();
-  const start = () => {
-    worker = new Worker(new URL(url, import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }) => {
-      if (data.type === "progress" && data.phase === "download") { onProgressBytes(data.loaded); return; }
-      if (data.type === "progress" && data.phase === "init") { status(`Starting ${name}…`); return; }
-      if (data.type === "ready") { ready?.resolve(); return; }
-      if (data.type === "cached") { cachedCb?.(data.cached); return; }
-      const job = data.id != null && jobs.get(data.id);
-      if ((data.type === "result" || data.type === "audio") && job) { jobs.delete(data.id); job.resolve(data); }
-      else if (data.type === "error") {
-        if (job) { jobs.delete(data.id); job.reject(new Error(data.message)); }
-        else if (ready) { ready.reject(new Error(data.message)); ready = null; }
-      }
-    };
-    worker.onerror = e => { e.preventDefault?.(); ready?.reject(new Error(`${name} could not start in this browser`)); ready = null; };
+  const worker = new Worker(new URL(url, import.meta.url), { type: "module" });
+  worker.onmessage = ({ data }) => {
+    if (data.type === "progress" && data.phase === "download") { onProgressBytes(data.loaded); return; }
+    if (data.type === "progress") return;
+    if (data.type === "ready") { ready?.resolve(); return; }
+    if (data.type === "cached") { cachedCb?.(data.cached); return; }
+    const job = data.id != null && jobs.get(data.id);
+    if ((data.type === "result" || data.type === "audio") && job) { jobs.delete(data.id); job.resolve(data); }
+    else if (data.type === "error") {
+      if (job) { jobs.delete(data.id); job.reject(new Error(data.message)); }
+      else if (ready) { ready.reject(new Error(data.message)); ready = null; }
+    }
   };
-  let cachedCb = null;
-  start();
+  worker.onerror = e => { e.preventDefault?.(); ready?.reject(new Error(`${name} could not start in this browser`)); ready = null; };
   return {
     load() {
       if (!ready) {
@@ -111,46 +132,77 @@ function workerClient(url, name, onProgressBytes) {
   };
 }
 
-const stt = workerClient("./stt/worker.js", "speech recognition", n => { loaded.stt = n; progress(); });
-const tts = workerClient("./tts/worker.js", "the voice", n => { loaded.tts = n; progress(); });
-const sttLoad = stt.load, ttsLoad = tts.load;
-stt.load = () => sttLoad().then(() => { have.stt = true; });
-tts.load = () => ttsLoad().then(() => { have.tts = true; });
+const stt = workerClient("./stt/worker.js", "Speech recognition", n => { loaded.stt = n; if (setupBusy) progress(); });
+const tts = workerClient("./tts/worker.js", "The voice", n => { loaded.tts = n; if (setupBusy) progress(); });
+const LOADERS = {
+  llm: () => brain.load((got) => { loaded.llm = got; if (setupBusy) progress(); }),
+  stt: () => stt.load(),
+  tts: () => tts.load(),
+};
+function start(k) {
+  if (have[k]) return Promise.resolve();
+  pending[k] ||= LOADERS[k]().then(() => { have[k] = true; delete pending[k]; refreshSettings(); },
+    e => { delete pending[k]; throw e; });
+  return pending[k];
+}
 
 // Start whatever this browser already keeps, so nothing is downloaded without asking.
 (async () => {
   const [l, s, t] = await Promise.all([brain.cached(), stt.cached(), tts.cached()]);
   const quiet = [];
-  if (l) quiet.push(loadBrain());
-  if (s) quiet.push(stt.load());
-  if (t) quiet.push(tts.load());
+  if (l) quiet.push(start("llm"));
+  if (s) quiet.push(start("stt"));
+  if (t) quiet.push(start("tts"));
   refreshSetup();
   if (quiet.length) {
-    status("Starting MeiteiLon from this device…");
-    try { await Promise.all(quiet); status("Ready. Everything runs on this device."); }
-    catch (e) { status(`Could not start: ${e.message || e}`, true); }
+    try { await Promise.all(quiet); }
+    catch (e) { status(`MeiteiLon could not start: ${e.message || e}`, true); }
     refreshSetup();
   }
 })();
 
-// ---------------------------------------------------------------- tabs
-document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
-  tab = b.dataset.tab;
-  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
-  for (const id of ["chat", "translate", "voice"]) $(id).hidden = id !== tab;
-  refreshSetup();
-});
-
-async function needModel(keys = ["llm"]) {
+// Is everything this needs here? If it is still starting, wait for it; if not, point at the download card.
+async function needModel(keys) {
   if (keys.every(k => have[k])) return true;
-  if (!setupBusy) {
-    $("setup").scrollIntoView({ block: "nearest", behavior: "smooth" });
-    status(keys.length > 1 ? "Download the voice assistant first (once)." : "Download MeiteiLon first (once).");
-    return false;
+  if (keys.every(k => have[k] || pending[k]) && !setupBusy) {
+    status("Starting MeiteiLon…");
+    try { await Promise.all(keys.map(k => pending[k])); status(""); return true; }
+    catch (e) { status(`MeiteiLon could not start: ${e.message || e}`, true); return false; }
   }
-  status("Still downloading…");
+  const card = $("setup");
+  card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+  status(setupBusy ? "Still downloading…" : keys.length > 1 ? "Download the voice assistant first (once)." : "Download MeiteiLon first (once).");
   return false;
 }
+
+// ---------------------------------------------------------------- modes, settings
+function setMode(m) {
+  mode = m;
+  document.body.dataset.mode = m;
+  document.querySelectorAll(".modes button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.mode === m)));
+  for (const id of ["chat", "translate", "voice"]) $(id).hidden = id !== m;
+  refreshSetup();
+}
+document.querySelectorAll(".modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+function refreshSettings() {
+  for (const [k, id] of [["llm", "stLlm"], ["stt", "stStt"], ["tts", "stTts"]]) {
+    const s = $(id);
+    s.textContent = have[k] ? "Ready" : pending[k] ? (setupBusy ? "Downloading…" : "Starting…") : "Not downloaded";
+    s.classList.toggle("ok", have[k]);
+  }
+}
+$("openSettings").onclick = () => { refreshSettings(); $("settings").showModal(); };
+$("closeSettings").onclick = () => $("settings").close();
+$("settings").addEventListener("click", e => { if (e.target === $("settings")) $("settings").close(); });
+
+let voice = localStorage.getItem("meiteilon-voice") === "M" ? "M" : "F";
+function pickVoice(v) {
+  voice = v; localStorage.setItem("meiteilon-voice", v);
+  document.querySelectorAll("#voicePick button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.voice === v)));
+}
+document.querySelectorAll("#voicePick button").forEach(b => b.onclick = () => pickVoice(b.dataset.voice));
+pickVoice(voice);
 
 // ---------------------------------------------------------------- Meitei Mayek keyboard
 function buildKeypad(pad, target, numbers = false) {
@@ -158,7 +210,7 @@ function buildKeypad(pad, target, numbers = false) {
   const letters = Array.from({ length: 45 }, (_, i) => String.fromCodePoint(0xabc0 + i)).filter(c => c !== "꯫").concat("꯭");
   const chars = numbers ? Array.from("꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹!?.,()-:") : letters;
   for (const s of [...chars, numbers ? "ABC" : "123", "꯫", "Space", "⌫", "Done"]) {
-    const b = document.createElement("button");
+    const b = el("button");
     b.type = "button";
     b.textContent = s === "ABC" ? "ꯀꯁꯂ" : /[ꯣ-ꯪ꯬꯭]/u.test(s) ? "◌" + s : s;
     if (s.length > 1 || s === "⌫") b.className = "util" + (s === "Space" ? " space" : "");
@@ -180,82 +232,172 @@ document.querySelectorAll("[data-keys]").forEach(btn => btn.onclick = () => {
   const target = $(btn.dataset.keys), pad = document.querySelector(`.keypad[data-for="${btn.dataset.keys}"]`);
   if (!pad.children.length) buildKeypad(pad, target);
   pad.hidden = !pad.hidden;
+  btn.setAttribute("aria-pressed", String(!pad.hidden));
   target.inputMode = pad.hidden ? "text" : "none";
   target.focus({ preventScroll: true });
 });
 
+// ---------------------------------------------------------------- conversation pieces (chat and voice)
+function setEmpty(view, empty) { $(view).classList.toggle("is-empty", empty); }
+
+function follower(scroller) {
+  let stick = true;
+  scroller.addEventListener("scroll", () => {
+    stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  }, { passive: true });
+  return { follow(force = false) { if (stick || force) scroller.scrollTop = scroller.scrollHeight; }, stick() { stick = true; } };
+}
+
+function userTurn(thread, text, via) {
+  const t = el("div", "turn user"), b = el("div", "bubble");
+  if (via) b.append(el("span", "via", via));
+  b.append(text);
+  t.append(b); thread.append(t);
+  return t;
+}
+
+// A reply from MeiteiLon: name, "Thinking…" until the first words arrive, an optional worked solution,
+// then the answer as it streams.
+function botTurn(thread) {
+  const t = el("div", "turn bot");
+  const who = el("div", "who");
+  const img = el("img"); img.src = MARK; img.alt = ""; img.width = img.height = 24;
+  who.append(img, el("span", null, "MeiteiLon"));
+  const thinking = el("div", "shimmer", "Thinking…");
+  const body = el("div");
+  t.append(who, thinking, body);
+  thread.append(t);
+  let work = null, steps = null, began = 0;
+  return {
+    root: t,
+    working(text, finished) {
+      if (!work) {
+        thinking.remove(); began = performance.now();
+        work = el("details", "work"); work.open = true;
+        work.append(el("summary"), (steps = el("div", "steps")));
+        t.insertBefore(work, body);
+      }
+      steps.textContent = text;
+      const s = Math.max(1, Math.round((performance.now() - began) / 1000));
+      work.firstChild.textContent = finished ? `Worked solution · ${s} s` : "Working it out…";
+      work.firstChild.classList.toggle("shimmer", !finished);
+      if (finished && work.dataset.closed !== "1") { work.open = false; work.dataset.closed = "1"; }
+    },
+    show(answer, question, streaming) {
+      if (answer || !streaming) thinking.remove();
+      const { text, answer: final } = finalAnswer(answer, question);
+      body.replaceChildren();
+      let last = null;
+      if (text) {
+        last = el("div", "reply");
+        text.split(/(\*\*[^*]+\*\*)/).forEach(part => {
+          if (part.startsWith("**") && part.endsWith("**") && part.length > 4) last.append(el("b", null, part.slice(2, -2)));
+          else last.append(part);
+        });
+        body.append(last);
+      }
+      if (final) {
+        const f = el("div", "final");
+        f.append(el("span", "label", "Answer"), (last = el("span", "val", final)));
+        body.append(f);
+      }
+      if (streaming && answer) (last || body).append(el("span", "cur"));
+      return { text, final };
+    },
+    actions(copyText) {
+      if (!copyText) return;
+      const row = el("div", "msg-actions");
+      const b = el("button", "icon-btn"); b.type = "button"; b.title = "Copy"; b.setAttribute("aria-label", "Copy");
+      b.innerHTML = ICON.copy;
+      b.onclick = async () => {
+        try { await navigator.clipboard.writeText(copyText); b.innerHTML = ICON.check; setTimeout(() => { b.innerHTML = ICON.copy; }, 1500); }
+        catch { status("Copying is blocked in this browser.", true); }
+      };
+      row.append(b); t.append(row);
+    },
+    fail(message) { thinking.remove(); body.replaceChildren(el("div", "reply muted", message)); },
+  };
+}
+
 // ---------------------------------------------------------------- chat
 const history = [];         // {role, content}: answers only, never the working
+const log = $("log"), chatScroll = follower(document.querySelector("#chat .scroll"));
+const input = $("chatInput"), sendBtn = $("chatSend"), thinkBtn = $("think");
 let chatAbort = null;
-const log = $("log");
 
-function bubble(cls, text = "") {
-  log.querySelector(".empty")?.remove();
-  const d = document.createElement("div");
-  d.className = "msg " + cls;
-  d.textContent = text;
-  log.append(d);
-  log.scrollTop = log.scrollHeight;
-  return d;
-}
-function renderAnswer(el, text) {
-  // **bold** for the final answer of a maths problem; everything else is plain text
-  el.replaceChildren();
-  text.split(/(\*\*[^*]+\*\*)/).forEach(part => {
-    if (part.startsWith("**") && part.endsWith("**")) { const b = document.createElement("b"); b.textContent = part.slice(2, -2); el.append(b); }
-    else el.append(part);
-  });
+const thinkOn = () => thinkBtn.getAttribute("aria-pressed") === "true";
+thinkBtn.onclick = () => thinkBtn.setAttribute("aria-pressed", String(!thinkOn()));
+const autosize = () => { input.style.height = "auto"; input.style.height = Math.min(200, input.scrollHeight) + "px"; };
+const updateSend = () => { sendBtn.disabled = !chatAbort && !input.value.trim(); };
+input.addEventListener("input", () => { autosize(); updateSend(); });
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault(); $("chatForm").requestSubmit();
+  }
+});
+$("chatForm").onsubmit = e => { e.preventDefault(); if (chatAbort) chatAbort.abort(); else sendChat(input.value, thinkOn()); };
+
+function busy(on) {
+  sendBtn.classList.toggle("stop", on);
+  sendBtn.setAttribute("aria-label", on ? "Stop" : "Send");
+  updateSend();
 }
 
 async function sendChat(text, think) {
   text = text.trim();
-  if (!text || chatAbort || !(await needModel())) return;
-  $("chatInput").value = ""; autosize();
-  bubble("user", text);
-  let work = null;
-  if (think) {
-    work = document.createElement("details");
-    work.className = "work"; work.open = true;
-    work.innerHTML = "<summary>Working it out…</summary><div></div>";
-    log.append(work);
-  }
-  const out = bubble("bot typing");
+  if (!text || chatAbort) return;
+  if (!(await needModel(["llm"]))) return;
+  input.value = ""; autosize();
+  document.querySelector('.keypad[data-for="chatInput"]').hidden = true;
+  setEmpty("chat", false);
+  userTurn(log, text);
+  const reply = botTurn(log);
+  chatScroll.stick(); chatScroll.follow(true);
+
   const msgs = think ? [] : history.slice(-2);       // a small model follows best with little context
   msgs.push({ role: "user", content: think ? `${text}\n\n${BOXED_INSTR}` : text });
-  chatAbort = new AbortController();
-  $("chatSend").classList.add("stop"); $("chatSend").innerHTML = "&#x25A0;"; $("chatSend").setAttribute("aria-label", "Stop");
-  let answer = "";
+  chatAbort = new AbortController(); busy(true);
+  let answer = "", steps = "", shown = { text: "", final: null };
   try {
     for await (const [reasoning, a] of brain.stream(msgs, { think, maxTokens: think ? 700 : 400, signal: chatAbort.signal })) {
-      if (work) {
-        work.querySelector("div").textContent = reasoning;
-        if (a) { work.querySelector("summary").textContent = "Worked solution"; work.open = false; }
-      }
+      if (think && reasoning) { steps = reasoning; reply.working(reasoning, !!a); }
       answer = a;
-      renderAnswer(out, tidy(a));
-      log.scrollTop = log.scrollHeight;
+      shown = reply.show(a, text, true);
+      chatScroll.follow();
     }
   } catch (e) {
     if (e?.name !== "AbortError") status(`Something went wrong: ${e.message || e}`, true);
   } finally {
-    out.classList.remove("typing");
-    if (work) { work.querySelector("summary").textContent = "Worked solution"; work.open = false; }
-    if (!answer) out.textContent = "…";
+    if (steps) reply.working(steps, true);
+    shown = reply.show(answer, text, false);
+    if (!answer) reply.fail(chatAbort?.signal.aborted ? "Stopped." : "No answer. Try asking another way.");
+    reply.actions([shown.text, shown.final].filter(Boolean).join("\n"));
     if (!think && answer) history.push({ role: "user", content: text }, { role: "assistant", content: answer });
-    chatAbort = null;
-    $("chatSend").classList.remove("stop"); $("chatSend").innerHTML = "&#x2191;"; $("chatSend").setAttribute("aria-label", "Send");
+    chatAbort = null; busy(false);
+    chatScroll.follow();
   }
 }
 
-const autosize = () => { const t = $("chatInput"); t.style.height = "auto"; t.style.height = Math.min(160, t.scrollHeight) + "px"; };
-$("chatInput").addEventListener("input", autosize);
-$("chatInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("chatForm").requestSubmit(); } });
-$("chatForm").onsubmit = e => { e.preventDefault(); if (chatAbort) chatAbort.abort(); else sendChat($("chatInput").value, $("think").checked); };
-$("newChat").onclick = () => {
+function newConversation() {
+  if (mode === "voice") {
+    if (talking) return;
+    $("vlog").querySelectorAll(".turn").forEach(t => t.remove());
+    setEmpty("voice", true);
+    return;
+  }
   chatAbort?.abort(); history.length = 0;
-  log.innerHTML = '<div class="empty"><p class="big">ꯃꯤꯇꯩꯂꯣꯟ</p><p>Ask anything in Meitei Mayek, or pick an example.</p></div>';
-};
+  log.querySelectorAll(".turn").forEach(t => t.remove());
+  setEmpty("chat", true);
+  input.focus();
+}
+$("newChat").onclick = newConversation;
 
+function suggestion(q, en, onclick) {
+  const b = el("button", "sug"); b.type = "button";
+  b.append(el("span", "q", q), el("span", "en", en));
+  b.onclick = onclick;
+  return b;
+}
 const CHAT_EXAMPLES = [
   ["ꯃꯍꯩ-ꯃꯁꯤꯡ ꯇꯝꯕ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?", "Why is education important?", false],
   ["ꯏꯃꯨꯡ-ꯃꯅꯨꯡ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?", "Why is family important?", false],
@@ -264,58 +406,69 @@ const CHAT_EXAMPLES = [
     "Maths: a $1000 laptop with 20% off", true],
 ];
 for (const [q, en, think] of CHAT_EXAMPLES) {
-  const b = document.createElement("button");
-  b.className = "chip"; b.type = "button"; b.textContent = en; b.title = q;
-  b.onclick = () => { $("think").checked = think; sendChat(q, think); };
-  $("chatExamples").append(b);
+  $("chatExamples").append(suggestion(q, en, () => { thinkBtn.setAttribute("aria-pressed", String(think)); sendChat(q, think); }));
 }
 
 // ---------------------------------------------------------------- translate
 let direction = "en2mni", mtAbort = null;
 const LANG = { en: "English", mni: "Manipuri (Meetei Mayek)" };
-document.querySelectorAll("#direction button").forEach(b => b.onclick = () => {
-  direction = b.dataset.dir;
-  document.querySelectorAll("#direction button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-});
+function setDirection(d) {
+  direction = d;
+  $("srcLang").textContent = d === "en2mni" ? "English" : "Meitei Mayek";
+  $("tgtLang").textContent = d === "en2mni" ? "Meitei Mayek" : "English";
+  $("mtSrc").classList.toggle("mayek", d === "mni2en");
+  $("mtOut").classList.toggle("mayek", d === "en2mni");
+}
+$("swap").onclick = () => {
+  const out = $("mtOut").textContent.trim();
+  setDirection(direction === "en2mni" ? "mni2en" : "en2mni");
+  if (out) { $("mtSrc").value = out; $("mtOut").textContent = ""; }
+};
 async function translate() {
   const text = $("mtSrc").value.trim();
-  if (!text || !(await needModel())) return;
+  if (!text || !(await needModel(["llm"]))) return;
   mtAbort?.abort();
   mtAbort = new AbortController();
   const [src, tgt] = direction === "en2mni" ? ["en", "mni"] : ["mni", "en"];
   const prompt = `Translate the following ${LANG[src]} text into ${LANG[tgt]}. Output only the translation.\n\n${text}`;
-  $("mtGo").disabled = true; $("mtNote").textContent = "Translating…";
+  $("mtGo").disabled = true; $("mtNote").textContent = "Translating…"; $("mtNote").className = "shimmer";
+  $("mtOut").textContent = "";
   try {
     for await (const [, a] of brain.stream([{ role: "user", content: prompt }], { maxTokens: 300, signal: mtAbort.signal })) {
       $("mtOut").textContent = a;
     }
     $("mtNote").textContent = "";
   } catch (e) {
-    if (e?.name !== "AbortError") $("mtNote").textContent = `Something went wrong: ${e.message || e}`;
-  } finally { $("mtGo").disabled = false; }
+    $("mtNote").textContent = e?.name === "AbortError" ? "" : `Something went wrong: ${e.message || e}`;
+  } finally { $("mtGo").disabled = false; $("mtNote").className = "muted"; }
 }
 $("mtGo").onclick = translate;
-$("mtCopy").onclick = () => navigator.clipboard?.writeText($("mtOut").textContent);
+$("mtSrc").addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); translate(); }
+});
+$("mtCopy").onclick = async () => {
+  const t = $("mtOut").textContent;
+  if (!t) return;
+  try { await navigator.clipboard.writeText(t); status("Copied."); } catch { status("Copying is blocked in this browser.", true); }
+};
 const MT_EXAMPLES = [
-  ["Is he related to our Constitution?", "en2mni"],
-  ["Please drink plenty of water when it is hot.", "en2mni"],
-  ["ꯃꯍꯥꯛ ꯑꯁꯤ ꯀꯟꯁꯇꯤꯇ꯭ꯌꯨꯁꯟ ꯁꯦꯝꯕꯗ ꯑꯆꯧꯕ ꯊꯧꯗꯥꯡ ꯂꯧꯈꯤꯕ ꯁꯤꯕꯤꯜ ꯔꯥꯏꯠꯁ ꯑꯦꯛꯇꯤꯚꯤꯁꯠ ꯑꯃ ꯑꯣꯏꯔꯝꯃꯤ꯫", "mni2en"],
+  ["Is he related to our Constitution?", "English → Meitei Mayek", "en2mni"],
+  ["Please drink plenty of water when it is hot.", "English → Meitei Mayek", "en2mni"],
+  ["ꯃꯍꯥꯛ ꯑꯁꯤ ꯀꯟꯁꯇꯤꯇ꯭ꯌꯨꯁꯟ ꯁꯦꯝꯕꯗ ꯑꯆꯧꯕ ꯊꯧꯗꯥꯡ ꯂꯧꯈꯤꯕ ꯁꯤꯕꯤꯜ ꯔꯥꯏꯠꯁ ꯑꯦꯛꯇꯤꯚꯤꯁꯠ ꯑꯃ ꯑꯣꯏꯔꯝꯃꯤ꯫", "Meitei Mayek → English", "mni2en"],
 ];
-for (const [t, d] of MT_EXAMPLES) {
-  const b = document.createElement("button");
-  b.className = "chip"; b.type = "button"; b.textContent = t.length > 48 ? t.slice(0, 46) + "…" : t;
-  b.onclick = () => { $("mtSrc").value = t; document.querySelector(`#direction [data-dir="${d}"]`).click(); translate(); };
-  $("mtExamples").append(b);
+for (const [t, label, d] of MT_EXAMPLES) {
+  $("mtExamples").append(suggestion(t, label, () => { setDirection(d); $("mtSrc").value = t; translate(); }));
 }
+setDirection("en2mni");
 
 // ---------------------------------------------------------------- voice
-let voice = "F", rec = null, talking = false;
-document.querySelectorAll("#voicePick button").forEach(b => b.onclick = () => {
-  voice = b.dataset.voice;
-  document.querySelectorAll("#voicePick button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-});
-const step = (id, state) => { const el = $(id); el.classList.toggle("on", state === "on"); el.classList.toggle("done", state === "done"); };
-const resetSteps = () => ["stepHear", "stepThink", "stepSpeak"].forEach(s => step(s, ""));
+let rec = null, talking = false;
+const vlog = $("vlog"), voiceScroll = follower(document.querySelector("#voice .scroll"));
+function orb(state, hint) {
+  $("mic").dataset.state = state;
+  $("mic").disabled = state === "working" || state === "speaking";
+  $("micHint").textContent = hint;
+}
 
 // Spoken sentences play one after another, each as soon as it is ready.
 const player = new Audio();
@@ -342,19 +495,20 @@ function asQuestion(heard) {
 
 async function talk(samples) {
   if (talking) return;
-  talking = true; $("mic").disabled = true;
-  resetSteps(); $("heard").textContent = "\u00a0"; $("reply").textContent = "\u00a0";
+  talking = true;
+  orb("working", "Writing down what you said…");
   try {
-    step("stepHear", "on"); status("Listening…");
     const { text: heard } = await stt.call({ type: "transcribe", samples }, [samples.buffer]);
-    step("stepHear", "done");
     if (!heard.trim()) { status("I couldn't hear any speech. Try again, a little closer to the microphone.", true); return; }
-    $("heard").textContent = heard;
-    step("stepThink", "on"); status("Thinking…");
+    setEmpty("voice", false);
+    userTurn(vlog, heard, "You said");
+    const reply = botTurn(vlog);
+    voiceScroll.stick(); voiceScroll.follow(true);
+    orb("working", "Thinking…");
     const done = [], spoken = [];
     let answer = "";
     const speak = s => {
-      step("stepSpeak", "on");
+      orb("speaking", "Speaking…");
       spoken.push(tts.call({ type: "speak", text: s, voice, style: "NEWS" }).then(r => play(r.wav)));
     };
     for await (const [, a] of brain.stream([{ role: "user", content: asQuestion(heard) }], { maxTokens: 160 })) {
@@ -365,24 +519,26 @@ async function talk(samples) {
         done.push(s);
         if (s) speak(s);
       }
-      $("reply").textContent = done.length >= 2 ? done.join(" ") : a;
+      reply.show(done.length >= 2 ? done.join(" ") : a, heard, done.length < 2);
+      voiceScroll.follow();
       if (done.length >= 2) break;
     }
     if (done.length < 2) {            // the reply ended (or hit the limit) before two full sentences
       const rest = sentences(answer).slice(done.length, 2).map(dropListMarker).filter(Boolean)
         .filter(s => /[꯫।.!?]$/u.test(s) || !done.length);
       rest.forEach(s => { done.push(s); speak(s); });
-      $("reply").textContent = done.join(" ") || answer;
     }
-    step("stepThink", "done");
-    status("Speaking…");
+    const said = done.join(" ") || answer;
+    reply.show(said, heard, false);
+    reply.actions(said);
     await Promise.all(spoken);
     await playQueue;
-    step("stepSpeak", "done"); status("");
   } catch (e) {
     status(`Something went wrong: ${e.message || e}`, true);
   } finally {
-    talking = false; $("mic").disabled = false;
+    talking = false;
+    orb("idle", "Tap to talk");
+    voiceScroll.follow();
   }
 }
 
@@ -391,30 +547,30 @@ $("mic").onclick = async () => {
   if (!(await needModel(["llm", "stt", "tts"]))) return;
   if (rec) {                               // second tap: stop and answer
     const r = rec; rec = null;
-    $("mic").classList.remove("recording"); $("micHint").textContent = "Tap and ask a question in Manipuri. Tap again when you're done.";
+    orb("working", "Writing down what you said…");
     const blob = await r.stop();
     return talk(await toSamples(blob));
   }
   try {
     rec = await Recorder.start();
-    $("mic").classList.add("recording"); $("micHint").textContent = "Listening… tap again when you're done.";
-    status("");
-  } catch (e) { rec = null; status(e.message || String(e), true); }
+    orb("recording", "Listening… tap when you're done");
+  } catch (e) { rec = null; orb("idle", "Tap to talk"); status(e.message || String(e), true); }
 };
 
-const VOICE_EXAMPLES = [["examples/1-Why_is_music_important.wav", "Why is music important?"],
-  ["examples/2-Why_is_family_important.wav", "Why is family important?"]];
-for (const [file, en] of VOICE_EXAMPLES) {
-  const b = document.createElement("button");
-  b.className = "chip"; b.type = "button"; b.innerHTML = `▶ ${en}<small>sample voice</small>`;
-  b.onclick = async () => {
+const VOICE_EXAMPLES = [
+  ["examples/1-Why_is_music_important.wav", "ꯏꯁꯩ-ꯅꯣꯡꯃꯥꯏ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?", "▶ Play a sample question: music"],
+  ["examples/2-Why_is_family_important.wav", "ꯏꯃꯨꯡ-ꯃꯅꯨꯡ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?", "▶ Play a sample question: family"],
+];
+for (const [file, q, label] of VOICE_EXAMPLES) {
+  $("voiceExamples").append(suggestion(q, label, async () => {
     unlockAudio();
-    if (talking || !(await needModel(["llm", "stt", "tts"]))) return;
+    if (talking || rec || !(await needModel(["llm", "stt", "tts"]))) return;
     const blob = await (await fetch(file)).blob();
+    orb("speaking", "Playing the sample question…");
     await play(await blob.arrayBuffer());          // hear the question first
     talk(await toSamples(blob));
-  };
-  $("voiceExamples").append(b);
+  }));
 }
 
-refreshSetup();
+setMode("chat");
+updateSend();

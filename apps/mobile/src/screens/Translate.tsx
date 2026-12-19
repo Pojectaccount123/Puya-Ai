@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { generate, stopBrain } from '../brain';
 import { translatePrompt } from '../text';
 import { applyEdit, Keypad } from '../ui/Keypad';
+import { Pill, Suggestions } from '../ui/parts';
 import { base, C, FONT } from '../ui/theme';
 
 const EXAMPLES: [string, boolean][] = [
@@ -24,7 +25,7 @@ export function Translate() {
     text = text.trim();
     if (!text) return;
     if (busy) await stopBrain();
-    setBusy(true); setNote('Translating…'); setOut('');
+    setBusy(true); setNote('Translating…'); setOut(''); setKeys(false);
     try {
       const [, a] = await generate([{ role: 'user', content: translatePrompt(text, mayek) }], {
         maxTokens: 300, onUpdate: (_, a) => setOut(a),
@@ -38,42 +39,43 @@ export function Translate() {
     }
   }
 
+  function swap() {
+    const o = out.trim();
+    setToMayek(m => !m);
+    if (o) { setSrc(o); setOut(''); }
+  }
+
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-        <View style={s.seg}>
-          {[true, false].map(m => (
-            <Pressable key={String(m)} style={[s.segBtn, toMayek === m && s.segOn]} onPress={() => setToMayek(m)}>
-              <Text style={[s.segText, toMayek === m && { color: '#fff' }]}>{m ? 'English → Manipuri' : 'Manipuri → English'}</Text>
-            </Pressable>
-          ))}
+      <ScrollView contentContainerStyle={{ paddingTop: 8, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+        <View style={s.langbar}>
+          <Text style={s.lang}>{toMayek ? 'English' : 'Meitei Mayek'}</Text>
+          <Pressable onPress={swap} style={s.swap} accessibilityLabel="Swap languages" hitSlop={6}>
+            <Text style={s.swapText}>⇄</Text>
+          </Pressable>
+          <Text style={s.lang}>{toMayek ? 'Meitei Mayek' : 'English'}</Text>
         </View>
-        <View style={[base.card, { padding: 0, marginTop: 12 }]}>
-          <TextInput style={s.box} value={src} onChangeText={setSrc} multiline placeholder={toMayek ? 'Type English text' : 'Type Meitei Mayek text'}
-            placeholderTextColor={C.muted} showSoftInputOnFocus={!keys} selection={keys ? sel : undefined}
+        <View style={[base.card, base.shadow, s.card]}>
+          <TextInput style={s.box} value={src} onChangeText={setSrc} multiline placeholder="Enter text"
+            placeholderTextColor={C.faint} showSoftInputOnFocus={!keys} selection={keys ? sel : undefined}
             onSelectionChange={e => setSel(e.nativeEvent.selection)} />
           <View style={s.row}>
-            <Pressable style={[s.keyBtn, keys && { backgroundColor: C.ink }]} onPress={() => setKeys(k => !k)} accessibilityLabel="Meitei Mayek keyboard">
-              <Text style={[s.keyBtnText, keys && { color: '#fff' }]}>ꯀ</Text>
-            </Pressable>
-            <Pressable style={[base.button, { paddingVertical: 10 }]} onPress={() => go()} disabled={busy}>
-              <Text style={base.buttonText}>{busy ? 'Translating…' : 'Translate'}</Text>
+            <Pill label="ꯀ" mayek square on={keys} onPress={() => setKeys(k => !k)} a11y="Meitei Mayek keyboard" />
+            <View style={{ flex: 1 }} />
+            <Pressable style={[base.button, busy && { backgroundColor: '#D9D3C9' }]} onPress={() => go()} disabled={busy}>
+              <Text style={base.buttonText}>Translate</Text>
             </Pressable>
           </View>
         </View>
-        <View style={[base.card, { marginTop: 12, minHeight: 110 }]}>
-          <Text style={[base.text, { fontSize: 18, lineHeight: 28 }]} selectable>{out}</Text>
-          {!!note && <Text style={[base.small, { marginTop: 6 }]}>{note}</Text>}
-          {!out && !note && <Text style={base.small}>The translation appears here. Press and hold to copy it.</Text>}
+        <View style={[s.card, s.out]}>
+          {out ? <Text style={s.outText} selectable>{out}</Text>
+            : <Text style={[s.outText, { color: C.faint, fontFamily: undefined, fontSize: 16 }]}>{note || 'Translation'}</Text>}
+          {!!out && !!note && <Text style={[base.small, { marginTop: 6 }]}>{note}</Text>}
         </View>
-        <Text style={[base.small, { marginTop: 18, marginBottom: 8 }]}>Examples</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          {EXAMPLES.map(([t, m]) => (
-            <Pressable key={t} style={base.chip} onPress={() => { setSrc(t); setToMayek(m); go(t, m); }}>
-              <Text style={base.chipText} numberOfLines={1}>{t.length > 44 ? t.slice(0, 42) + '…' : t}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Suggestions style={{ marginTop: 14 }} items={EXAMPLES.map(([t, m]) => ({
+          q: t, en: m ? 'English → Meitei Mayek' : 'Meitei Mayek → English',
+          onPress: () => { setSrc(t); setToMayek(m); go(t, m); },
+        }))} />
       </ScrollView>
       {keys && (
         <Keypad onDone={() => setKeys(false)} onKey={e => {
@@ -87,13 +89,13 @@ export function Translate() {
 }
 
 const s = StyleSheet.create({
-  seg: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 999, borderWidth: 1, borderColor: C.line, padding: 3 },
-  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
-  segOn: { backgroundColor: C.ink },
-  segText: { fontFamily: FONT, fontSize: 14, color: C.ink },
-  box: { minHeight: 120, padding: 16, fontFamily: FONT, fontSize: 18, lineHeight: 28, color: C.ink, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 10, borderTopWidth: 1, borderColor: C.line },
-  keyBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.card,
-    alignItems: 'center', justifyContent: 'center' },
-  keyBtnText: { fontFamily: FONT, fontSize: 18, color: C.ink },
+  langbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginVertical: 8, paddingHorizontal: 16 },
+  lang: { flex: 1, textAlign: 'center', fontSize: 15, fontWeight: '600', color: C.ink },
+  swap: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  swapText: { fontSize: 20, color: C.muted },
+  card: { marginHorizontal: 16, marginTop: 10 },
+  box: { minHeight: 120, maxHeight: 260, padding: 0, fontFamily: FONT, fontSize: 18, lineHeight: 29, color: C.ink, textAlignVertical: 'top' },
+  row: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  out: { backgroundColor: C.soft, borderRadius: 22, padding: 18, minHeight: 130 },
+  outText: { fontFamily: FONT, fontSize: 18, lineHeight: 29, color: C.ink },
 });

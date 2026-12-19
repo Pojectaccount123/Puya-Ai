@@ -1,0 +1,84 @@
+// Everything that is not the conversation: voice, the models on this phone, and about.
+
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { gigabytes, packBytes, type Pack } from '../models';
+import { C } from './theme';
+
+const LINKS: [string, string][] = [
+  ['Model', 'https://huggingface.co/Chingkheinganba/meiteilon-2b-gguf'],
+  ['Speech recognition', 'https://huggingface.co/Chingkheinganba/meiteilon-stt'],
+  ['Voice', 'https://huggingface.co/Chingkheinganba/meiteilon-tts-web'],
+  ['Code', 'https://github.com/chingkheinganba231005/Meitei-Mayek-LLM'],
+];
+
+export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
+  open: boolean; onClose: () => void; voice: 'F' | 'M'; setVoice: (v: 'F' | 'M') => void;
+  have: Record<Pack, boolean>; onRemove: (p: Pack) => void;
+}) {
+  return (
+    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} transparent={false}>
+      <View style={s.sheet}>
+        <View style={s.head}>
+          <Text style={s.h2}>Settings</Text>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close"><Text style={s.done}>Done</Text></Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+          <Text style={s.h3}>VOICE</Text>
+          <View style={s.seg}>
+            {(['F', 'M'] as const).map(v => (
+              <Pressable key={v} onPress={() => setVoice(v)} style={[s.segBtn, voice === v && s.segOn]}>
+                <Text style={[s.segText, voice === v && { color: C.ink }]}>{v === 'F' ? 'Female' : 'Male'}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <View style={s.rule} />
+          <Text style={s.h3}>ON THIS PHONE</Text>
+          {([['llm', 'Language model', 'MeiteiLon-2B'], ['voice', 'Speech recognition and voice', 'MeiteiLon STT and TTS']] as const).map(([p, name, sub]) => (
+            <View key={p} style={s.model}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.modelName}>{name}</Text>
+                <Text style={s.modelSub}>{sub} · {gigabytes(packBytes(p))}</Text>
+              </View>
+              {have[p]
+                ? <Pressable onPress={() => onRemove(p)} hitSlop={8}><Text style={s.remove}>Remove</Text></Pressable>
+                : <Text style={s.modelSub}>Not downloaded</Text>}
+            </View>
+          ))}
+          <Text style={s.note}>Everything runs on this phone. Nothing you type or say leaves it.</Text>
+
+          <View style={s.rule} />
+          <Text style={s.h3}>ABOUT</Text>
+          <Text style={s.p}>MeiteiLon-2B is an open-weights language model for Manipuri written in Meitei Mayek. It is a small
+            model and can be wrong, especially about facts, names and dates. Speech can be misheard.</Text>
+          <View style={s.links}>
+            {LINKS.map(([label, url]) => (
+              <Pressable key={label} onPress={() => Linking.openURL(url)} hitSlop={6}><Text style={s.link}>{label}</Text></Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: C.card, paddingHorizontal: 22, paddingTop: 18 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  h2: { fontSize: 20, fontWeight: '700', color: C.ink },
+  done: { fontSize: 16, fontWeight: '600', color: C.red },
+  h3: { fontSize: 12, letterSpacing: 1, fontWeight: '600', color: C.muted, marginTop: 6, marginBottom: 10 },
+  seg: { flexDirection: 'row', alignSelf: 'flex-start', backgroundColor: C.soft, borderRadius: 999, padding: 3 },
+  segBtn: { paddingVertical: 7, paddingHorizontal: 20, borderRadius: 999 },
+  segOn: { backgroundColor: C.card, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segText: { fontSize: 14, fontWeight: '600', color: C.muted },
+  rule: { height: 1, backgroundColor: C.line, marginVertical: 18 },
+  model: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  modelName: { fontSize: 15, fontWeight: '500', color: C.ink },
+  modelSub: { fontSize: 12.5, color: C.muted, marginTop: 1 },
+  remove: { fontSize: 14, color: C.red, fontWeight: '500' },
+  note: { fontSize: 13, color: C.muted, lineHeight: 19, marginTop: 2 },
+  p: { fontSize: 14.5, color: '#3f3b36', lineHeight: 22 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 12 },
+  link: { fontSize: 14.5, color: C.ink, textDecorationLine: 'underline' },
+});

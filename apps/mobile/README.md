@@ -18,10 +18,12 @@ Phones with 6 GB of memory or more work best. Android builds are for arm64 phone
 ## Get the app
 
 GitHub Actions builds both apps on every change to `apps/mobile`
-(workflow **Mobile app**, artifacts **MeiteiLon-android** and **MeiteiLon-ios-unsigned**).
+(workflow **Mobile app**). Open the latest run and download the files under **Artifacts**
+(you need to be signed in to GitHub). They download as the app files themselves, with nothing to unzip.
 
-- **Android:** download the APK artifact, copy it to the phone and open it (allow installing from this source).
-- **iPhone:** the IPA is unsigned. Sign it with your own Apple ID, for example with Sideloadly or AltStore,
+- **Android:** download **MeiteiLon-android-arm64.apk** on the phone and open it
+  (allow installing from this source). It needs a 64-bit phone, which is almost every Android phone since 2017.
+- **iPhone:** **MeiteiLon-ios-unsigned.ipa** is unsigned. Sign it with your own Apple ID, for example with Sideloadly or AltStore,
   or build it from source in Xcode with your team selected. The App Store needs an Apple Developer account.
 
 ## Build from source

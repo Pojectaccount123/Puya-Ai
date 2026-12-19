@@ -48,12 +48,22 @@ export const endsSentence = (s: string) => /[꯫।.!?]$/u.test(s);
 
 const MAYEK_DIGITS = '꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹';
 const toLatin = (s: string) => s.replace(/[꯰-꯹]/gu, d => String(MAYEK_DIGITS.indexOf(d)));
-// \boxed{꯸꯰꯰} -> **꯸꯰꯰** (800)
-export const tidy = (a: string) => a.replace(/\\boxed\{([^{}]*)\}/g, (_, v: string) => {
-  v = v.trim();
-  const l = toLatin(v);
-  return `**${v}**` + (l !== v ? ` (${l})` : '');
-}).trim();
+const toMayek = (s: string) => s.replace(/[0-9]/g, d => MAYEK_DIGITS[+d]);
+
+// A worked solution ends with \boxed{answer}. MeiteiLon often drops the opening brace ("\boxed ꯸꯰꯰}"),
+// and while it is still writing the closing one is missing too. Returns the text without it, and the
+// answer written in the same digits as the question.
+const BOXED = /\\boxed\s*\{?\s*([^{}\n]*?)\s*(?:\}|\n|$)/u;
+export function finalAnswer(text: string, question = ''): { text: string; answer: string | null } {
+  const m = text.match(BOXED);
+  if (!m || m.index === undefined) return { text: text.trim(), answer: null };
+  const rest = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).replace(/ {2,}/g, ' ').trim();
+  let v = m[1].replace(/^\$+|\$+$/g, '').trim();
+  if (/[0-9]/.test(question)) v = toLatin(v);
+  else if (/[꯰-꯹]/u.test(question)) v = toMayek(v);
+  else if (/[0-9]/.test(v) && /[꯰-꯹]/u.test(v)) v = toLatin(v);
+  return { text: rest, answer: v || null };
+}
 
 // The recogniser writes no punctuation; a question mark where the words end like a question helps the model.
 const QUESTION_END = ['ꯅꯣ', 'ꯒꯦ', 'ꯔꯥ', 'ꯀꯔꯤ', 'ꯀꯅꯥ', 'ꯀꯗꯥꯏ'];

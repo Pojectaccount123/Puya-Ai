@@ -1,59 +1,54 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseWav, resample } from '../audio';
 import { generate, loadBrain } from '../brain';
 import { askMicrophone, ears, mouth, play, startRecording, stopPlaying, stopRecording } from '../native';
 import { asQuestion, dropListMarker, endsSentence, sentences } from '../text';
-import { base, C, FONT } from '../ui/theme';
+import { Bars, BotTurn, Hello, MicGlyph, Suggestions, UserBubble } from '../ui/parts';
+import { base, C } from '../ui/theme';
 
-type Step = '' | 'on' | 'done';
-const SAMPLES: [number, string][] = [
-  [require('../../assets/examples/1-Why_is_music_important.wav'), 'Why is music important?'],
-  [require('../../assets/examples/2-Why_is_family_important.wav'), 'Why is family important?'],
+type Orb = 'idle' | 'recording' | 'working' | 'speaking';
+type Exchange = { id: number; heard: string; reply: string; typing: boolean };
+const SAMPLES: [number, string, string][] = [
+  [require('../../assets/examples/1-Why_is_music_important.wav'), 'ꯏꯁꯩ-ꯅꯣꯡꯃꯥꯏ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?', '▶ Play a sample question: music'],
+  [require('../../assets/examples/2-Why_is_family_important.wav'), 'ꯏꯃꯨꯡ-ꯃꯅꯨꯡ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?', '▶ Play a sample question: family'],
 ];
 const SPOKEN = 2;          // sentences of the answer that are spoken
+let nextId = 1;
 
-export function Voice() {
-  const [voice, setVoice] = useState<'F' | 'M'>('F');
-  const [recording, setRecording] = useState(false);
-  const [talking, setTalking] = useState(false);
-  const [steps, setSteps] = useState<{ hear: Step; think: Step; speak: Step }>({ hear: '', think: '', speak: '' });
-  const [heard, setHeard] = useState('');
-  const [reply, setReply] = useState('');
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState(false);
+export function Voice({ voice }: { voice: 'F' | 'M' }) {
+  const [orb, setOrb] = useState<Orb>('idle');
+  const [hint, setHint] = useState('Tap to talk');
+  const [list, setList] = useState<Exchange[]>([]);
+  const [error, setError] = useState('');
   const busy = useRef(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  const say = (text: string, bad = false) => { setStatus(text); setError(bad); };
-  const step = (k: 'hear' | 'think' | 'speak', v: Step) => setSteps(s => ({ ...s, [k]: v }));
-
-  async function warmUp() {
-    say('Getting ready… (the first time takes a little while)');
-    await Promise.all([ears.load(), mouth.load(), loadBrain()]);
-  }
+  const state = (o: Orb, h: string) => { setOrb(o); setHint(h); };
+  const update = (id: number, patch: Partial<Exchange>) => setList(l => l.map(x => (x.id === id ? { ...x, ...patch } : x)));
 
   async function talk(samples: Float32Array) {
     if (busy.current) return;
-    busy.current = true; setTalking(true);
-    setSteps({ hear: '', think: '', speak: '' }); setHeard(''); setReply('');
+    busy.current = true; setError('');
     activateKeepAwakeAsync('voice').catch(() => {});
     try {
-      await warmUp();
-      step('hear', 'on'); say('Listening…');
-      const text = await ears.transcribe(samples);
-      step('hear', 'done');
-      if (!text.trim()) { say("I couldn't hear any speech. Try again, a little closer to the microphone.", true); return; }
-      setHeard(text);
-      step('think', 'on'); say('Thinking…');
+      state('working', 'Getting ready…');
+      await Promise.all([ears.load(), mouth.load(), loadBrain()]);
+      state('working', 'Writing down what you said…');
+      const heard = await ears.transcribe(samples);
+      if (!heard.trim()) { setError("I couldn't hear any speech. Try again, a little closer to the microphone."); return; }
+      const id = nextId++;
+      setList(l => [...l, { id, heard, reply: '', typing: true }]);
+      state('working', 'Thinking…');
       const done: string[] = [], spoken: Promise<void>[] = [];
       const speak = (s: string) => {
-        step('speak', 'on');
+        state('speaking', 'Speaking…');
         spoken.push(mouth.speak(s, voice).then(play));
       };
-      const [, answer] = await generate([{ role: 'user', content: asQuestion(text) }], {
+      const [, answer] = await generate([{ role: 'user', content: asQuestion(heard) }], {
         maxTokens: 160,
         onUpdate: (_, a) => {
           const complete = sentences(a).slice(0, -1);
@@ -62,7 +57,7 @@ export function Voice() {
             done.push(s);
             if (s) speak(s);
           }
-          setReply(done.length >= SPOKEN ? done.join(' ') : a);
+          update(id, { reply: done.length >= SPOKEN ? done.join(' ') : a });
           return done.length >= SPOKEN;              // enough: stop writing
         },
       });
@@ -70,113 +65,83 @@ export function Voice() {
         const rest = sentences(answer).slice(done.length, SPOKEN).map(dropListMarker).filter(Boolean)
           .filter(s => endsSentence(s) || !done.length);
         rest.forEach(s => { done.push(s); speak(s); });
-        setReply(done.join(' ') || answer);
       }
-      step('think', 'done'); say('Speaking…');
+      update(id, { reply: done.join(' ') || answer, typing: false });
       await Promise.all(spoken);
-      step('speak', 'done'); say('');
     } catch (e: any) {
-      say(`Something went wrong: ${e?.message || e}`, true);
+      setError(`Something went wrong: ${e?.message || e}`);
     } finally {
-      busy.current = false; setTalking(false);
-      deactivateKeepAwake('voice');
+      busy.current = false;
+      state('idle', 'Tap to talk');
+      deactivateKeepAwake('voice').catch(() => {});
     }
   }
 
   async function mic() {
-    if (talking) return;
-    if (recording) {
-      setRecording(false);
-      try { await talk(await stopRecording()); } catch (e: any) { say(e?.message || String(e), true); }
+    if (busy.current) return;
+    if (orb === 'recording') {
+      state('working', 'Writing down what you said…');
+      try { await talk(await stopRecording()); } catch (e: any) { state('idle', 'Tap to talk'); setError(e?.message || String(e)); }
       return;
     }
     if (!(await askMicrophone())) {
-      say('MeiteiLon needs the microphone to hear you. Allow it in Settings.', true);
+      setError('MeiteiLon needs the microphone to hear you. Allow it in Settings.');
       return;
     }
     try {
       stopPlaying();
       await startRecording();
-      setRecording(true);
-      say('');
-    } catch (e: any) { say(e?.message || String(e), true); }
+      setError('');
+      state('recording', "Listening… tap when you're done");
+    } catch (e: any) { setError(e?.message || String(e)); }
   }
 
   async function sample(mod: number) {
-    if (talking || recording) return;
+    if (busy.current || orb === 'recording') return;
     try {
       const asset = Asset.fromModule(mod);
       await asset.downloadAsync();
       const bytes = await new File(asset.localUri || asset.uri).bytes();
+      state('speaking', 'Playing the sample question…');
       await play(bytes);                              // hear the question first
       const { samples, rate } = parseWav(bytes);
       await talk(resample(samples, rate));
-    } catch (e: any) { say(`Something went wrong: ${e?.message || e}`, true); }
+    } catch (e: any) { state('idle', 'Tap to talk'); setError(`Something went wrong: ${e?.message || e}`); }
   }
 
+  const empty = list.length === 0;
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, alignItems: 'stretch' }}>
-      <View style={s.steps}>
-        {([['hear', 'Listening'], ['think', 'Thinking'], ['speak', 'Speaking']] as const).map(([k, label]) => (
-          <View key={k} style={[s.step, steps[k] === 'on' && s.stepOn, steps[k] === 'done' && s.stepDone]}>
-            {steps[k] === 'on' && <ActivityIndicator size="small" color="#fff" style={{ marginRight: 6 }} />}
-            <Text style={[s.stepText, steps[k] !== '' && { color: steps[k] === 'on' ? '#fff' : C.ink }]}>{label}</Text>
-          </View>
-        ))}
-      </View>
-
-      <View style={{ alignItems: 'center', marginVertical: 24 }}>
-        <Pressable onPress={mic} disabled={talking}
-          style={({ pressed }) => [s.mic, recording && s.micRec, (pressed || talking) && { opacity: 0.7 }]}
-          accessibilityLabel={recording ? 'Stop and answer' : 'Ask a question'}>
-          <Text style={s.micIcon}>{recording ? '■' : '●'}</Text>
-        </Pressable>
-        <Text style={[base.small, { marginTop: 12, textAlign: 'center' }]}>
-          {recording ? "Listening… tap again when you're done." : 'Tap and ask a question in Manipuri. Tap again when you’re done.'}
-        </Text>
-        <View style={s.voicePick}>
-          {(['F', 'M'] as const).map(v => (
-            <Pressable key={v} onPress={() => setVoice(v)} style={[s.voiceBtn, voice === v && s.voiceOn]}>
-              <Text style={[s.voiceText, voice === v && { color: '#fff' }]}>{v === 'F' ? 'Female voice' : 'Male voice'}</Text>
-            </Pressable>
+    <View style={{ flex: 1 }}>
+      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[s.thread, empty && { flexGrow: 1, justifyContent: 'center' }]}
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        {empty ? <Hello title="Talk to MeiteiLon" sub="Ask a question out loud in Manipuri. MeiteiLon answers out loud." />
+          : list.map(x => (
+            <View key={x.id}>
+              <UserBubble text={x.heard} via="You said" />
+              <BotTurn text={x.reply} typing={x.typing} />
+            </View>
           ))}
-        </View>
-      </View>
+        {!!error && <Text style={[base.small, { color: C.red, textAlign: 'center' }]}>{error}</Text>}
+      </ScrollView>
 
-      <View style={base.card}>
-        <Text style={base.small}>You said</Text>
-        <Text style={[base.text, { marginTop: 4, minHeight: 24 }]} selectable>{heard}</Text>
-        <View style={{ height: 1, backgroundColor: C.line, marginVertical: 12 }} />
-        <Text style={base.small}>MeiteiLon</Text>
-        <Text style={[base.text, { marginTop: 4, minHeight: 24, fontSize: 18, lineHeight: 28 }]} selectable>{reply}</Text>
+      <View style={s.orbWrap}>
+        <Pressable onPress={mic} disabled={orb === 'working' || orb === 'speaking'} accessibilityLabel={orb === 'recording' ? 'Stop and answer' : 'Talk'}
+          style={({ pressed }) => [s.orb, orb === 'recording' && { backgroundColor: C.red }, pressed && { transform: [{ scale: 0.96 }] }]}>
+          {orb === 'speaking' ? <Bars /> : orb === 'working' ? <ActivityIndicator color="#fff" /> : <MicGlyph />}
+        </Pressable>
+        <Text style={s.hint}>{hint}</Text>
       </View>
-      {!!status && <Text style={[base.small, { marginTop: 10, textAlign: 'center' }, error && { color: C.red }]}>{status}</Text>}
-
-      <Text style={[base.small, { marginTop: 20, marginBottom: 8 }]}>No Manipuri speaker nearby? Try a sample question:</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {SAMPLES.map(([mod, en]) => (
-          <Pressable key={en} style={base.chip} onPress={() => sample(mod)}>
-            <Text style={base.chipText}>▶ {en}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </ScrollView>
+      {empty && (
+        <Suggestions style={{ flexGrow: 0, marginBottom: 12 }} items={SAMPLES.map(([mod, q, label]) => ({ q, en: label, onPress: () => sample(mod) }))} />
+      )}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  steps: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  step: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 10, borderRadius: 999,
-    borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
-  stepOn: { backgroundColor: C.red, borderColor: C.red },
-  stepDone: { backgroundColor: C.redSoft, borderColor: C.redSoft },
-  stepText: { fontFamily: FONT, fontSize: 13, color: C.muted },
-  mic: { width: 112, height: 112, borderRadius: 56, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center',
+  thread: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  orbWrap: { alignItems: 'center', paddingTop: 6, paddingBottom: 10, gap: 10 },
+  orb: { width: 84, height: 84, borderRadius: 42, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
-  micRec: { backgroundColor: C.ink },
-  micIcon: { color: '#fff', fontSize: 34 },
-  voicePick: { flexDirection: 'row', marginTop: 16, backgroundColor: C.card, borderRadius: 999, borderWidth: 1, borderColor: C.line, padding: 3 },
-  voiceBtn: { paddingVertical: 7, paddingHorizontal: 16, borderRadius: 999 },
-  voiceOn: { backgroundColor: C.ink },
-  voiceText: { fontFamily: FONT, fontSize: 13, color: C.ink },
+  hint: { fontSize: 14, color: C.muted, minHeight: 20 },
 });

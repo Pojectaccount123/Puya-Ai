@@ -2,120 +2,187 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MeiteiLon AI: chat, translate and talk in Meitei Mayek</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#FBFAF7">
+<title>MeiteiLon AI</title>
 <meta name="description" content="Chat, translate and talk with MeiteiLon-2B, an open-weights language model for Manipuri in Meitei Mayek. It runs on your own device.">
 <link rel="icon" href="favicon-32.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<main>
-  <header>
-    <img src="meiteilon-logo.svg" alt="MeiteiLon AI" class="logo">
-    <p class="tagline">Chat, translate and talk in Manipuri, written in Meitei Mayek. MeiteiLon runs on this device:
-      nothing you type or say leaves it.</p>
-  </header>
+<body data-mode="chat">
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" aria-selected="true" data-tab="chat">Chat</button>
-    <button role="tab" aria-selected="false" data-tab="translate">Translate</button>
-    <button role="tab" aria-selected="false" data-tab="voice">Voice</button>
+<header class="top">
+  <a class="brand" href="./" aria-label="MeiteiLon AI">
+    <img src="meiteilon-mark.svg" alt="" width="28" height="28">
+    <span>MeiteiLon</span>
+  </a>
+  <nav class="modes" role="tablist" aria-label="Mode">
+    <button role="tab" data-mode="chat" aria-selected="true">Chat</button>
+    <button role="tab" data-mode="translate" aria-selected="false">Translate</button>
+    <button role="tab" data-mode="voice" aria-selected="false">Voice</button>
   </nav>
+  <div class="actions">
+    <button class="icon-btn" id="newChat" title="New chat" aria-label="New chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    </button>
+    <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+    </button>
+  </div>
+</header>
 
-  <section id="setup" class="card" hidden>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- one download card; it moves into the open view -->
+<div id="setup" class="setup" hidden>
+  <div class="setup-row">
+    <img src="meiteilon-mark.svg" alt="" class="setup-mark" width="36" height="36">
     <div class="setup-text">
-      <strong id="setupTitle">Download MeiteiLon to this device</strong>
+      <strong id="setupTitle">Download MeiteiLon to start</strong>
       <span id="setupNote"></span>
     </div>
-    <button id="setupGo" class="primary">Download</button>
-    <div class="bar" hidden><i></i></div>
-  </section>
+    <button id="setupGo" class="go">Download</button>
+  </div>
+  <div class="bar" hidden><i></i></div>
+</div>
 
-  <!-- Chat -->
-  <section id="chat" class="panel" role="tabpanel">
-    <div id="log" class="log" aria-live="polite">
-      <div class="empty">
-        <p class="big">ꯃꯤꯇꯩꯂꯣꯟ</p>
-        <p>Ask anything in Meitei Mayek, or pick an example.</p>
+<!-- Chat -->
+<main id="chat" class="view is-empty">
+  <div class="scroll">
+    <div class="thread" id="log" aria-live="polite">
+      <div class="hello">
+        <h1 class="mayek">ꯈꯨꯔꯨꯝꯖꯔꯤ</h1>
+        <p>Ask anything in Meitei Mayek.</p>
       </div>
     </div>
-    <div class="chips" id="chatExamples"></div>
+  </div>
+  <div class="dock">
+    <div class="setup-slot"></div>
     <form id="chatForm" class="composer">
-      <textarea id="chatInput" rows="1" placeholder="Type in Meitei Mayek…" aria-label="Message"></textarea>
-      <button type="button" class="icon" data-keys="chatInput" title="Meitei Mayek keyboard" aria-label="Meitei Mayek keyboard">ꯀ</button>
-      <button type="submit" class="icon send" id="chatSend" aria-label="Send">&#x2191;</button>
+      <textarea id="chatInput" rows="1" placeholder="Message MeiteiLon" aria-label="Message"></textarea>
+      <div class="tools">
+        <button type="button" class="pill" id="think" aria-pressed="false" title="Work through maths problems step by step">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+          Step by step
+        </button>
+        <button type="button" class="pill only" data-keys="chatInput" title="Meitei Mayek keyboard" aria-label="Meitei Mayek keyboard"><span class="mayek">ꯀ</span></button>
+        <span class="grow"></span>
+        <button type="submit" class="send" id="chatSend" aria-label="Send" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+        </button>
+      </div>
     </form>
     <div class="keypad" data-for="chatInput" hidden></div>
-    <div class="row between">
-      <label class="toggle"><input type="checkbox" id="think"> Step-by-step (maths)</label>
-      <button type="button" class="link" id="newChat">New chat</button>
-    </div>
-  </section>
-
-  <!-- Translate -->
-  <section id="translate" class="panel" role="tabpanel" hidden>
-    <div class="row">
-      <div class="seg" id="direction">
-        <button data-dir="en2mni" aria-pressed="true">English → Meitei Mayek</button>
-        <button data-dir="mni2en" aria-pressed="false">Meitei Mayek → English</button>
-      </div>
-    </div>
-    <div class="two">
-      <div class="box">
-        <textarea id="mtSrc" rows="6" placeholder="Type or paste text" aria-label="Text to translate"></textarea>
-        <div class="row between small">
-          <button type="button" class="link" data-keys="mtSrc">Meitei Mayek keyboard</button>
-          <button type="button" class="primary" id="mtGo">Translate</button>
-        </div>
-        <div class="keypad" data-for="mtSrc" hidden></div>
-      </div>
-      <div class="box out">
-        <div id="mtOut" class="mt-out" aria-live="polite"></div>
-        <div class="row between small"><span class="muted" id="mtNote"></span>
-          <button type="button" class="link" id="mtCopy">Copy</button></div>
-      </div>
-    </div>
-    <div class="chips" id="mtExamples"></div>
-  </section>
-
-  <!-- Voice -->
-  <section id="voice" class="panel" role="tabpanel" hidden>
-    <div class="voice-stage">
-      <button id="mic" class="mic" aria-label="Ask a question out loud">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
-      </button>
-      <p id="micHint" class="muted">Tap and ask a question in Manipuri. Tap again when you're done.</p>
-      <div class="seg small" id="voicePick">
-        <button data-voice="F" aria-pressed="true">Female voice</button>
-        <button data-voice="M" aria-pressed="false">Male voice</button>
-      </div>
-    </div>
-    <div class="steps">
-      <div class="step" id="stepHear"><span>1</span> Listening</div>
-      <div class="step" id="stepThink"><span>2</span> Thinking</div>
-      <div class="step" id="stepSpeak"><span>3</span> Speaking</div>
-    </div>
-    <div class="card voice-out">
-      <label>What I heard</label>
-      <p id="heard" class="mayek">&nbsp;</p>
-      <label>Reply</label>
-      <p id="reply" class="mayek">&nbsp;</p>
-    </div>
-    <div class="chips" id="voiceExamples"></div>
-  </section>
-
-  <footer>
-    <p id="status" class="muted" aria-live="polite"></p>
-    <p class="fine">MeiteiLon-2B is a small model: it can be wrong, especially about facts, names and dates. Speech
-      can be misheard. Works best in a recent Chrome or Edge on a computer with 8 GB of memory or more; on phones,
-      use the MeiteiLon app. The models download once (1.3 GB for chat, 1.4 GB more for voice) and stay in
-      this browser.
-      <a href="https://huggingface.co/Chingkheinganba/meiteilon-2b-gguf" target="_blank" rel="noopener">Model</a> ·
-      <a href="https://huggingface.co/Chingkheinganba/meiteilon-stt" target="_blank" rel="noopener">Speech recognition</a> ·
-      <a href="https://huggingface.co/Chingkheinganba/meiteilon-tts-web" target="_blank" rel="noopener">Speech synthesis</a> ·
-      <a href="https://github.com/chingkheinganba231005/Meitei-Mayek-LLM" target="_blank" rel="noopener">Code</a></p>
-  </footer>
+    <div class="suggest" id="chatExamples"></div>
+    <p class="disclaimer">MeiteiLon runs on this device and can make mistakes.</p>
+  </div>
 </main>
+
+<!-- Translate -->
+<main id="translate" class="view" hidden>
+  <div class="scroll">
+    <div class="mt-wrap">
+      <div class="setup-slot"></div>
+      <div class="langbar">
+        <span class="lang" id="srcLang">English</span>
+        <button class="icon-btn swap" id="swap" title="Swap languages" aria-label="Swap languages">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg>
+        </button>
+        <span class="lang" id="tgtLang">Meitei Mayek</span>
+      </div>
+      <div class="mt-grid">
+        <div class="mt-card">
+          <textarea id="mtSrc" placeholder="Enter text" aria-label="Text to translate"></textarea>
+          <div class="mt-tools">
+            <button type="button" class="pill only" data-keys="mtSrc" title="Meitei Mayek keyboard" aria-label="Meitei Mayek keyboard"><span class="mayek">ꯀ</span></button>
+            <span class="grow"></span>
+            <button type="button" class="go" id="mtGo">Translate</button>
+          </div>
+          <div class="keypad" data-for="mtSrc" hidden></div>
+        </div>
+        <div class="mt-card out">
+          <div id="mtOut" class="mt-out mayek" aria-live="polite"></div>
+          <div class="mt-tools">
+            <span class="muted" id="mtNote"></span>
+            <span class="grow"></span>
+            <button type="button" class="icon-btn" id="mtCopy" title="Copy" aria-label="Copy translation">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="suggest" id="mtExamples"></div>
+    </div>
+  </div>
+</main>
+
+<!-- Voice -->
+<main id="voice" class="view is-empty" hidden>
+  <div class="scroll">
+    <div class="thread" id="vlog" aria-live="polite">
+      <div class="hello">
+        <h1>Talk to MeiteiLon</h1>
+        <p>Ask a question out loud in Manipuri. MeiteiLon answers out loud.</p>
+      </div>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="setup-slot"></div>
+    <div class="orb-wrap">
+      <button id="mic" class="orb" data-state="idle" aria-label="Talk">
+        <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </button>
+      <p id="micHint" class="orb-hint">Tap to talk</p>
+    </div>
+    <div class="suggest" id="voiceExamples"></div>
+  </div>
+</main>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="icon-btn" id="closeSettings" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <section>
+      <h3>Voice</h3>
+      <div class="seg" id="voicePick">
+        <button data-voice="F" aria-pressed="true">Female</button>
+        <button data-voice="M" aria-pressed="false">Male</button>
+      </div>
+    </section>
+
+    <section>
+      <h3>On this device</h3>
+      <ul class="models">
+        <li><div><b>Language model</b><small>MeiteiLon-2B · 1.3 GB</small></div><span id="stLlm">Not downloaded</span></li>
+        <li><div><b>Speech recognition</b><small>MeiteiLon STT · 1.0 GB</small></div><span id="stStt">Not downloaded</span></li>
+        <li><div><b>Voice</b><small>MeiteiLon TTS · 0.3 GB</small></div><span id="stTts">Not downloaded</span></li>
+      </ul>
+      <p class="note">The models download once and stay in this browser. Everything runs on this device: nothing
+        you type or say is sent anywhere.</p>
+    </section>
+
+    <section>
+      <h3>About</h3>
+      <p>MeiteiLon-2B is an open-weights language model for Manipuri written in Meitei Mayek. It is a small
+        model and can be wrong, especially about facts, names and dates. Speech can be misheard.</p>
+      <p>Works best in a recent Chrome or Edge on a computer with 8 GB of memory or more. On phones, the
+        MeiteiLon app is faster.</p>
+      <p class="links">
+        <a href="https://huggingface.co/Chingkheinganba/meiteilon-2b-gguf" target="_blank" rel="noopener">Model</a>
+        <a href="https://huggingface.co/Chingkheinganba/meiteilon-stt" target="_blank" rel="noopener">Speech recognition</a>
+        <a href="https://huggingface.co/Chingkheinganba/meiteilon-tts-web" target="_blank" rel="noopener">Voice</a>
+        <a href="https://github.com/chingkheinganba231005/Meitei-Mayek-LLM" target="_blank" rel="noopener">Code</a>
+      </p>
+    </section>
+  </div>
+</dialog>
+
 <script type="module" src="app.js"></script>
 </body>
 </html>
