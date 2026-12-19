@@ -6,12 +6,16 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Build
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.jni.ArrayBuffer
@@ -204,6 +208,35 @@ class MeiteilonNativeModule : Module() {
     Function("ortRelease") { id: Int ->
       sessions.remove(id)?.session?.close()
       Unit
+    }
+
+    // ---------------------------------------------------------------- after a crash
+    // The last time Android closed the app for a reason other than the user (Android 11+), or null.
+    // fresh: not reported before (markSeen records it as reported); onScreen: the app was in front.
+    // Without this a crash or an out-of-memory close leaves no trace on the phone.
+    Function("lastExit") { markSeen: Boolean ->
+      if (Build.VERSION.SDK_INT < 30) return@Function null
+      val ctx = appContext.reactContext ?: return@Function null
+      val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+      val info = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull() ?: return@Function null
+      val reason = when (info.reason) {
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "the phone ran out of memory"
+        ApplicationExitInfo.REASON_CRASH -> "a crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "a crash in native code"
+        ApplicationExitInfo.REASON_ANR -> "it stopped responding"
+        ApplicationExitInfo.REASON_SIGNALED -> "signal ${info.status}"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "it used too many resources"
+        ApplicationExitInfo.REASON_OTHER -> "a system decision"
+        else -> return@Function null
+      }
+      val prefs = ctx.getSharedPreferences("meiteilon", Context.MODE_PRIVATE)
+      val fresh = prefs.getLong("lastExitSeen", 0L) < info.timestamp
+      if (markSeen && fresh) prefs.edit().putLong("lastExitSeen", info.timestamp).apply()
+      mapOf(
+        "reason" to reason, "description" to (info.description ?: ""), "memoryMB" to (info.rss / 1024).toInt(),
+        "onScreen" to (info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE),
+        "fresh" to fresh, "time" to info.timestamp.toDouble(),
+      )
     }
 
     // ---------------------------------------------------------------- microphone

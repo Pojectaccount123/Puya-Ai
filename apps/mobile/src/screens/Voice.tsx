@@ -1,12 +1,12 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseWav, resample } from '../audio';
 import { generate, loadBrain } from '../brain';
-import { askMicrophone, ears, mouth, play, startRecording, stopPlaying, stopRecording } from '../native';
-import { asQuestion, dropListMarker, endsSentence, sentences } from '../text';
+import { askMicrophone, ears, lastExit, mouth, play, startRecording, stopPlaying, stopRecording } from '../native';
+import { asQuestion, dropListMarker, endsSentence, sentences, speechPieces } from '../text';
 import { Bars, BotTurn, Hello, MicGlyph, Suggestions, UserBubble } from '../ui/parts';
 import { base, C } from '../ui/theme';
 
@@ -27,6 +27,8 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
   const busy = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
+  useEffect(() => { const note = lastExit(true); if (note) setError(note); }, []);
+
   const state = (o: Orb, h: string) => { setOrb(o); setHint(h); };
   const update = (id: number, patch: Partial<Exchange>) => setList(l => l.map(x => (x.id === id ? { ...x, ...patch } : x)));
 
@@ -35,18 +37,24 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
     busy.current = true; setError('');
     activateKeepAwakeAsync('voice').catch(() => {});
     try {
+      // One big model at a time: the recogniser (about 2 GB) is freed before the chat model and the
+      // voice run, and the voice is freed after it has spoken. With all three loaded at once a phone
+      // runs out of memory and Android closes the app.
       state('working', 'Getting ready…');
-      await Promise.all([ears.load(), mouth.load(), loadBrain()]);
+      await ears.load();
       state('working', 'Writing down what you said…');
       const heard = await ears.transcribe(samples);
+      await ears.unload();
       if (!heard.trim()) { setError("I couldn't hear any speech. Try again, a little closer to the microphone."); return; }
       const id = nextId++;
       setList(l => [...l, { id, heard, reply: '', typing: true }]);
       state('working', 'Thinking…');
+      mouth.load().catch(() => {});                  // read the voice while the answer is written
+      await loadBrain();
       const done: string[] = [], spoken: Promise<void>[] = [];
       const speak = (s: string) => {
         state('speaking', 'Speaking…');
-        spoken.push(mouth.speak(s, voice).then(play));
+        for (const piece of speechPieces(s)) spoken.push(mouth.speak(piece, voice).then(play));
       };
       const [, answer] = await generate([{ role: 'user', content: asQuestion(heard) }], {
         maxTokens: 160,
@@ -71,6 +79,7 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
     } catch (e: any) {
       setError(`Something went wrong: ${e?.message || e}`);
     } finally {
+      await Promise.all([ears.unload(), mouth.unload()]).catch(() => {});
       busy.current = false;
       state('idle', 'Tap to talk');
       deactivateKeepAwake('voice').catch(() => {});
@@ -91,6 +100,7 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
     try {
       stopPlaying();
       await startRecording();
+      ears.load().catch(() => {});                    // read the recogniser while you speak
       setError('');
       state('recording', "Listening… tap when you're done");
     } catch (e: any) { setError(e?.message || String(e)); }

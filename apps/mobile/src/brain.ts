@@ -27,12 +27,15 @@ export function loadBrain(): Promise<LlamaContext> {
 
 export const brainLoaded = () => !!ctx;
 
-export async function stopBrain() {
-  try { await ctx?.stopCompletion(); } catch {}
+// llama.rn's stopCompletion() returns undefined although its types say Promise<void>, so never chain on it.
+function stop(c: LlamaContext) {
+  try { void Promise.resolve(c.stopCompletion()).catch(() => {}); } catch {}
 }
 
-// Calls onUpdate(reasoning, answer) as the reply grows; resolves with the final [reasoning, answer].
-// One reply at a time.
+export async function stopBrain() {
+  if (ctx) stop(ctx);
+}
+
 export function generate(messages: Message[], opts: { think?: boolean; maxTokens?: number;
   onUpdate?: (reasoning: string, answer: string) => boolean | void }): Promise<[string, string]> {
   const { think = false, maxTokens = 400, onUpdate } = opts;
@@ -40,6 +43,7 @@ export function generate(messages: Message[], opts: { think?: boolean; maxTokens
     const c = await loadBrain();
     let text = think ? '' : '</think>';
     let stopped = false;
+    let failure: unknown = null;
     const result = await c.completion({
       prompt: renderPrompt(messages, think),
       n_predict: maxTokens,
@@ -49,15 +53,24 @@ export function generate(messages: Message[], opts: { think?: boolean; maxTokens
       penalty_last_n: 64,
       stop: STOP,
     }, data => {
+      // This runs inside llama.rn's native callback, where an uncaught error closes the app:
+      // keep any error here and report it when the completion has ended.
       if (stopped) return;
-      text += data.token;
-      const parts: [string, string] = think && !text.includes('</think>') ? [text.trim(), ''] : splitReasoning(text);
-      if (onUpdate && onUpdate(parts[0], parts[1]) === true) {
+      try {
+        text += data.token;
+        const parts: [string, string] = think && !text.includes('</think>') ? [text.trim(), ''] : splitReasoning(text);
+        if (onUpdate && onUpdate(parts[0], parts[1]) === true) {
+          stopped = true;
+          stop(c);
+        }
+      } catch (e) {
+        failure = e;
         stopped = true;
-        c.stopCompletion().catch(() => {});
+        stop(c);
       }
     });
     void result;
+    if (failure) throw failure;
     return think && !text.includes('</think>') ? [text.trim(), ''] as [string, string] : splitReasoning(text);
   });
   lock = job.catch(() => undefined);

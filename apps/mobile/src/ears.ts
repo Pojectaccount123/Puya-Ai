@@ -36,6 +36,18 @@ export class Ears {
   }
 
   // 16 kHz mono samples -> Meitei Mayek text (no punctuation).
+  // Frees the recogniser (about 2 GB once loaded) so the chat model and the voice have room;
+  // the next load() reads it again.
+  async unload(): Promise<void> {
+    const loading = this.loading;
+    this.loading = null;
+    if (!loading) return;
+    try { await loading; } catch { return; }
+    this.session?.release();
+    this.session = null;
+    this.decoder = null;
+  }
+
   async transcribe(samples: Float32Array): Promise<string> {
     await this.load();
     const bounds = chunkBounds(samples) as [number, number][];
