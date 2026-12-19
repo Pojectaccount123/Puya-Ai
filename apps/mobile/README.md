@@ -2,7 +2,8 @@
 
 The MeiteiLon app runs everything on the phone: MeiteiLon-2B for chat and translation, and the
 speech recogniser and voice for the voice assistant. The models are downloaded once inside the app
-(1.3 GB for chat, 2.6 GB with voice). After that, nothing leaves the phone and no internet is needed.
+(1.3 GB for chat, 2.6 GB with voice). After that no internet is needed, and your questions,
+recordings and answers stay on the phone.
 
 | | |
 |---|---|
@@ -10,6 +11,7 @@ speech recogniser and voice for the voice assistant. The models are downloaded o
 | Speech recogniser | MeiteiLon STT, int8 ONNX, on ONNX Runtime, with the character language model decoder |
 | Voice | MeiteiLon TTS, four ONNX graphs on ONNX Runtime, 16 decoder steps |
 | Native code | `modules/meiteilon-native`: ONNX Runtime sessions, microphone (16 kHz mono) and speaker, in Kotlin and Swift |
+| Privacy | ONNX Runtime's usage telemetry is switched off on both platforms |
 
 Phones with 6 GB of memory or more work best. Android builds are for arm64 phones.
 
@@ -31,6 +33,8 @@ npx expo run:android        # or: npx expo run:ios   (needs Xcode on a Mac)
 ```
 
 `npx expo prebuild` writes the `android/` and `ios/` projects from `app.json`; they are not kept in git.
+On iOS, `pod install` downloads ONNX Runtime from Microsoft's NuGet package (157 MB, hash-checked)
+into `modules/meiteilon-native/ios/vendor/`.
 
 ## Check the speech code without a phone
 

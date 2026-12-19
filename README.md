@@ -5,6 +5,7 @@
 **A 2B open-weights language model for Meitei Mayek · ꯃꯩꯇꯩ ꯃꯌꯦꯛ**
 
 [Try it in your browser](https://huggingface.co/spaces/Chingkheinganba/meiteilon-ai) ·
+[Phone app](apps/mobile) ·
 [Model](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-sft) ·
 [Voice assistant](#voice-assistant) ·
 [Results](#results) ·
@@ -102,6 +103,9 @@ The three models download on first use (about 6 GB). After that it needs no inte
 the network off and it keeps working. Recognition takes a second or two and the
 answer is spoken in a female or male voice (`--voice F` or `M`). For live conversation a GPU is
 recommended; on a CPU the spoken answer takes longer than it lasts.
+
+The same assistant also runs as an app on iPhone and Android, fully on the phone:
+see [`apps/mobile`](apps/mobile).
 
 ## Results
 
@@ -203,6 +207,7 @@ part is one Colab notebook: [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/may
 | `bench/` | MayekBench |
 | `voice/` | the voice assistant |
 | `deploy/` | the web app (in-browser, and as a Docker server) |
+| `apps/mobile/` | the iPhone and Android app (chat, translation and voice on the phone) |
 | `trackb/` | small Meitei Mayek models trained from scratch on a CPU |
 | `notebooks/` | the GPU pipeline as one Colab notebook |
 
