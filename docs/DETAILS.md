@@ -51,6 +51,46 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
   (17 IN22 items whose English is also in BPCC train are left out).
   Details: [`docs/DATA_CARD.md`](DATA_CARD.md).
 
+* **The first chat model failed at everyday questions because of its instruction data.** On
+  MayekQA, 130 questions typed the way people use the chat box, the released Q4_K_M model answers
+  5.7% of the general and Manipur questions and passes 20% of the behaviour checks. It
+  refuses with "as an AI language model" even for "Where is Manipur?", and 21 of its answers put a
+  place or a person in New York. The machine-translated Alpaca data taught this: it holds
+  1,887 refusals and "as an AI" answers and almost no short questions. SFT v4
+  (`data_pipeline/build_chat.py`) drops those rows. It adds everyday conversations translated from
+  Dolly, no_robots and OASST2, the same conversations in English and as "think in English" rows
+  (the `<think>` block restates the question and answer in English), hand-written identity and
+  small-talk rows, Manipuri Wikipedia QA, and questions asked after an earlier exchange (the apps
+  send the last exchange with every message).
+* **The chat model misspells words the way its instruction data does.** It writes a full consonant
+  where a lonsum letter belongs (ꯉꯃꯍꯜꯂꯤ for ꯉꯝꯍꯜꯂꯤ, ꯑꯗꯣꯃꯒꯤ for ꯑꯗꯣꯝꯒꯤ) or ꯌ for ꯏ (ꯑꯩꯈꯣꯌ for ꯑꯩꯈꯣꯏ). The
+  word sounds nearly right, since a bare consonant is read with a short "a", but it is wrong.
+  `data_pipeline/spelling.py` counts a word as misspelt when it is rare in BPCC and turns into a
+  common BPCC word once those letters are swapped. Per 1,000 words:
+
+  | text | misspelt |
+  |---|---:|
+  | v3 chat model, MayekQA answers | 26.9 |
+  | machine-translated Alpaca (SFT v3) | 28.8 |
+  | natively written web Mayek (10% of pretraining) | 12-16 |
+  | transliterated text (46% of pretraining) | 0.3-3.5 |
+  | SMOL references | 1.5 |
+  | BPCC | 0.3 |
+  | IndicTrans2 conversations (SFT v4) | 0.2 |
+
+  The model's rate and its mix of errors (ꯀ for ꯛ most often) match the Alpaca rows, so v4
+  corrects them (138,761 words) before training. Most of the words flagged in SMOL are real
+  misspellings too. MayekQA and `bench/app_mt.py` report the rate for each model.
+* **Translation in the apps is weak in content, not in form.** Run the way the apps run it (their
+  instruction, Q4_K_M, greedy; `bench/app_mt.py`), v3 scores chrF++ 25.8 English → Mayek and 32.5
+  Mayek → English on 100 FLORES+ sentences, close to its MayekBench scores, and 95-100% of its
+  outputs are complete and in the right script, paragraphs included
+  (`results/app_mt_v3_q4.json`). The words are what go wrong. v3's instruction data used 29,681 of BPCC's
+  114,898 human translation pairs (pretraining saw them all as plain text); v4 adds 16,237 more (the everyday requests and questions, and
+  ILCI), varies the instruction wording, and adds multi-sentence texts.
+  Details: [`docs/DATA_CARD.md`](DATA_CARD.md) §3,
+  [`results/mayekqa_v3_q4.json`](../results/mayekqa_v3_q4.json).
+
 ## Pipeline
 
 | step | where | script |
@@ -62,9 +102,10 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
 | pre‑tokenized CPT mixture (+ English/math replay) | CPU | `training/pretokenize.py` |
 | parallel data (BPCC, decontaminated) | CPU | `data_pipeline/build_parallel.py` |
 | SFT mixture / Mayek math set | CPU (IndicTrans2 1B translation) | `data_pipeline/build_sft.py`, `data_pipeline/build_math.py`, `data_pipeline/translate_it2.py` |
+| SFT v4 conversation data (translated chats, seed rows, Wikipedia QA, spelling fixes) | CPU (IndicTrans2 1B translation) | `data_pipeline/build_chat.py`, `data_pipeline/chat_seed.py`, `data_pipeline/spelling.py` |
 | embeddings‑only stage, full CPT | GPU | `training/cpt.py` |
 | SFT, GRPO with verifiable rewards | GPU | `training/sft.py`, `training/grpo.py` |
-| evaluation | CPU/GPU | `bench/lm_bpb.py`, `bench/run_bench.py` |
+| evaluation | CPU/GPU | `bench/lm_bpb.py`, `bench/run_bench.py`, `bench/mayekqa.py`, `bench/app_mt.py` |
 | all GPU stages, one click each | Colab | [`notebooks/mayek_gpu_pipeline.ipynb`](../notebooks/mayek_gpu_pipeline.ipynb) |
 
 Every GPU script has been run end to end on CPU with a tiny model of the same architecture

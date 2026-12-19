@@ -198,6 +198,40 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 (`SYSTEM_MNI`), `data_pipeline/build_sft.py` (`T_PARAGRAPH`, `T_QUESTION`) and
 `data_pipeline/build_math.py` (`BOXED_INSTR`).
 
+### SFT v4: conversation (`data_pipeline/build_chat.py`)
+
+The v3 chat model answered everyday questions badly. Asked "Where is Manipur?" it replied "as an AI
+language model I cannot give information about that place", and 21 of its 130 MayekQA answers put a
+place or a person in New York. The cause was the instruction data. The machine-translated Alpaca set
+holds 1,887 answers that refuse or speak as "an AI language model", 211 that mention OpenAI
+or ChatGPT, and almost no short questions of the kind people type into a chat box. Translation was
+weak too. Run the way the apps run it, v3 scores chrF++ 25.8 English → Mayek and 32.5 Mayek → English
+on FLORES+ sentences, and its outputs are complete, so the errors are in the words. v3's instruction
+data used 29,681 of the 114,898 BPCC human translation pairs.
+
+`sft_v4.jsonl` (128,874 rows, 1,288 of them in the `.val` file) keeps the v3 recipe and changes
+the data. It is trained from the same continued-pretraining checkpoint.
+
+| source | rows | license / terms | notes |
+|---|---:|---|---|
+| alpaca-meiteilon, filtered | 36,000 | CC-BY-NC-4.0 (Alpaca terms) | 4,983 rows dropped first: refusals and "as an AI" answers, OpenAI mentions, code, rhyme and haiku tasks, links, mostly-Latin rows; then sampled, and 138,761 misspelt words corrected (a full consonant written for a lonsum letter, or ꯌ for ꯏ: `data_pipeline/spelling.py`) |
+| BPCC translation instructions | 29,681 | CC-BY-4.0 / CC0 | the v3 rows; each instruction is drawn from six wordings, the apps' own first (`MT_WORDINGS`) |
+| BPCC pairs v3 did not use (`bpcc_extra_mt`) | 16,237 | CC-BY-4.0 / CC0 | all unused pairs of the everyday set (short requests and questions, like those typed into the apps) and of ILCI; one direction each, spaces before punctuation removed |
+| BPCC paragraphs (`bpcc_paragraph`) | 4,000 | CC-BY-4.0 / CC0 | 2-4 BPCC pairs joined into one text, both directions |
+| conversation answers translated (`chat_paragraph_mt`) | 4,000 | as the conversations below | whole multi-sentence answers from `chat_mni.jsonl.gz`, lists and line breaks kept, both directions |
+| GSM8K translated | 6,222 | MIT | as in v3 |
+| everyday conversations, Mayek (`chat_mni`) | 12,922 | Dolly CC-BY-SA-3.0, no_robots CC-BY-NC-4.0, OASST2 Apache-2.0 | `data_pipeline/chat/chat_mni.jsonl.gz`: short questions, explanations, advice and small talk, translated line by line with IndicTrans2 1B |
+| the same, "think in English" (`chat_pivot`) | 3,706 | as above | 30% of the single-turn conversations, in thinking mode: the `<think>` block restates the question and answer in English, then the Mayek answer follows. It lets the model reach what it knows in English. Half of these rows also carry the apps' `\boxed{}` instruction, because the step-by-step button adds it to every question; a question that is not maths is still answered in plain text |
+| the same, English (`chat_en`) | 6,000 | as above | English originals, so English knowledge is kept |
+| question translation (`chat_qmt`) | 2,999 | as above | the conversation questions translated mni→en and en→mni |
+| seed conversations (`chat_seed`) | 1,165 | Apache-2.0 | `data_pipeline/chat_seed.py`: who the assistant is, what it cannot know (the user's name, today's date), small talk, Manipur, everyday facts; Mayek rows three times, English once |
+| Manipuri Wikipedia QA (`wiki_qa`) | 2,943 | CC-BY-SA-4.0 | `data_pipeline/chat/wiki_qa.jsonl.gz`: "what is / who is / tell me about X" answered with the opening sentences of 1,473 articles |
+| questions after an earlier exchange (`chat_history`) | 2,999 | as the two rows joined | a one-turn question from `chat_mni`, `chat_seed` or `wiki_qa`, asked after an earlier exchange on another topic from the same sources. The apps send the last exchange with every new message, and the reply has to answer the new question |
+
+Rows sharing a word 8-gram with any evaluation set are dropped (10 rows), and so are
+conversations whose question matches a MayekQA general or Manipur question (53). Details
+on the conversation files: [`data_pipeline/chat/README.md`](../data_pipeline/chat/README.md).
+
 ## 4. Evaluation sets (MayekBench v0, `bench/build_eval_sets.py`)
 
 | set | size | reference quality | license |
@@ -212,6 +246,7 @@ Prompt wording in Meiteilon that a native speaker should review: `training/chat_
 | IN22-Gen en↔mni_Mtei | 1,008 of 1,024 | **gold**: expert translation written in Mayek (13 domains) | CC-BY-4.0 (gated) |
 | IN22-Conv en↔mni_Mtei | 1,502 of 1,503 | **gold**: expert translation of conversations (16 domains) written in Mayek | CC-BY-4.0 (gated) |
 | GSM8K-mni test | 1,142 of 1,319 | machine-translated with IndicTrans2 1B (fp32, beam 4), sentence by sentence. A problem is kept only if every number survives (by value; 2–10 may be Manipuri number words, fraction parts must stay digits) and its quantity words survive (half, twice, triple, quarter, third; IndicTrans2 sometimes drops "half" or turns it into a third), see `data_pipeline/translate_llm.py`. The 177 dropped problems are about as long as the rest (48 vs 46 English words) but hold more numbers (4.4 vs 3.5), so the kept set leans slightly towards problems with fewer quantities. Needs human spot checks | MIT |
+| MayekQA (`bench/mayekqa.jsonl`) | 130 questions | written for this project: English questions translated with IndicTrans2 (beam 4) and corrected by hand. 87 general knowledge and 18 Manipur questions are kept out of training; 15 are facts SFT v4 teaches, asked in other words; 10 check behaviour (who are you, who made you, who am I, greetings). Scored on the first two sentences of the answer: numbers on the Mayek text, other answers on an IndicTrans2 back-translation against English aliases. Needs a native check of the question wording | Apache-2.0 |
 
 Every FLORES and SIB row also keeps the silver transliteration (`mni_mtei_silver`).
 

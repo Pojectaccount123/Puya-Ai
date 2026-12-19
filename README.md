@@ -135,6 +135,15 @@ common one scores 0.25) and chrF on FLORES+ devtest.
 **Math.** 24.6 % of 1,142 GSM8K test problems asked in Meitei Mayek, solved with step-by-step
 reasoning.
 
+**Everyday questions.** MayekQA has 130 short questions typed the way people use a chat box, such as
+"Where is Manipur?" or "Who painted the Mona Lisa?" ([`bench/mayekqa.jsonl`](bench/mayekqa.jsonl)).
+The current chat model answers 5.7% of the general-knowledge and Manipur questions correctly,
+and often refuses with a line copied from its machine-translated training data. The next version of
+the instruction data removes those lines, adds everyday conversation, turns 16,237 more human
+translation pairs into translation instructions, and corrects the misspellings the model copied from
+it: a full consonant where a lonsum letter belongs, or ꯌ for ꯏ, in 27 of every 1,000 words it writes
+([docs/DETAILS.md](docs/DETAILS.md)).
+
 <sub>Open models we could run on Meitei Mayek: ManipuriGPT-135M-Base (nanskong),
 manipuri-qwen3b-ft (glarp), Sarvam-Translate and its Manipuri fine-tune (arindam77op), and
 IndicTrans2. Translation systems are built for that one job and translate better:
