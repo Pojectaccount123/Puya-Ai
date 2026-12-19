@@ -73,16 +73,26 @@ def main():
     res = {"model": "ai4bharat/indictrans2-1B", "chat": False, "limit": args.limit, "beams": args.beams,
            "note": "dedicated MT; trained on BPCC, so its bpcc scores are not held out"}
     t0 = time.time()
+    # finished (direction, set) results are kept in a sidecar file, so an interrupted run resumes
+    part = f"{args.out}.it2_partial_{args.limit}_{args.beams}.json"
+    done = json.load(open(part)) if os.path.exists(part) else {}
     for d in args.directions:
         name, src, tgt, src_k, tgt_k = MODELS[d]
-        tok = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
-        model = AutoModelForSeq2SeqLM.from_pretrained(name, trust_remote_code=True, torch_dtype=dtype,
-                                                      low_cpu_mem_usage=True).to(device).eval()
-        for set_name, rows in mt_sets(args.limit):
+        todo = [(n, rows) for n, rows in mt_sets(args.limit) if f"{d}/{n}" not in done]
+        model = None
+        for set_name, rows in todo:
+            if model is None:
+                tok = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
+                model = AutoModelForSeq2SeqLM.from_pretrained(name, trust_remote_code=True, torch_dtype=dtype,
+                                                              low_cpu_mem_usage=True).to(device).eval()
             hyps = translate(model, tok, ip, [r[src_k] for r in rows], src, tgt, device, args.beams)
-            res.update(mt_scores(d, set_name, hyps, [r[tgt_k] for r in rows]))
-            print(json.dumps({k: v for k, v in res.items() if set_name in k and "sample" not in k}), flush=True)
+            done[f"{d}/{set_name}"] = mt_scores(d, set_name, hyps, [r[tgt_k] for r in rows])
+            json.dump(done, open(part, "w"), ensure_ascii=False)
+            print(json.dumps({k: v for k, v in done[f"{d}/{set_name}"].items() if "sample" not in k}), flush=True)
         del model
+    for k in sorted(done):
+        if k.split("/")[0] in args.directions:
+            res.update(done[k])
     res["seconds"] = round(time.time() - t0)
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "a", encoding="utf-8") as f:
