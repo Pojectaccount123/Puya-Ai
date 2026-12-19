@@ -28,6 +28,20 @@ export class Mouth {
     return this.loading;
   }
 
+  // Frees the voice's four models and the working memory they grew while speaking (about 1 GB after a
+  // long sentence); the next load() reads them again. Speech already asked for finishes first.
+  async unload(): Promise<void> {
+    const loading = this.loading;
+    if (!loading) return;
+    await this.chain;
+    if (this.loading !== loading) return;            // reloaded meanwhile: that engine is in use
+    this.loading = null;
+    try { await loading; } catch { return; }
+    const engine = this.engine;
+    this.engine = null;
+    for (const s of Object.values(engine?.sessions ?? {})) (s as { release(): void }).release();
+  }
+
   // Meitei Mayek text -> 16-bit WAV bytes (24 kHz).
   // One sentence at a time, in the order asked.
   speak(text: string, voice: 'F' | 'M' = 'F'): Promise<Uint8Array> {

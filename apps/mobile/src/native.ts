@@ -31,6 +31,19 @@ export async function askMicrophone(): Promise<boolean> {
 
 export const startRecording = () => Native.recStart();
 
+// Why Android closed the app last time it was on screen, as one line (Android only, shown once).
+export function lastExitNote(): string {
+  try {
+    const x = Native.lastExit?.();
+    if (!x) return '';
+    const mem = x.memoryMB > 0 ? `, using ${(x.memoryMB / 1024).toFixed(1)} GB` : '';
+    const more = x.description ? ` (${x.description.slice(0, 100)})` : '';
+    return `MeiteiLon closed last time because ${x.reason}${mem}${more}.`;
+  } catch {
+    return '';
+  }
+}
+
 // The recording as 16 kHz mono samples.
 export async function stopRecording(): Promise<Float32Array> {
   const { rate } = await Native.recStop();
