@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MeiteiLon AI: chat, translate and talk in Meitei Mayek</title>
+<meta name="description" content="Chat, translate and talk with MeiteiLon-2B, an open-weights language model for Manipuri in Meitei Mayek. It runs on your own device.">
+<link rel="icon" href="favicon-32.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="meiteilon-logo.svg" alt="MeiteiLon AI" class="logo">
+    <p class="tagline">Chat, translate and talk in Manipuri, written in Meitei Mayek. MeiteiLon runs on this device:
+      nothing you type or say leaves it.</p>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="chat">Chat</button>
+    <button role="tab" aria-selected="false" data-tab="translate">Translate</button>
+    <button role="tab" aria-selected="false" data-tab="voice">Voice</button>
+  </nav>
+
+  <section id="setup" class="card" hidden>
+    <div class="setup-text">
+      <strong id="setupTitle">Download MeiteiLon to this device</strong>
+      <span id="setupNote"></span>
+    </div>
+    <button id="setupGo" class="primary">Download</button>
+    <div class="bar" hidden><i></i></div>
+  </section>
+
+  <!-- Chat -->
+  <section id="chat" class="panel" role="tabpanel">
+    <div id="log" class="log" aria-live="polite">
+      <div class="empty">
+        <p class="big">ꯃꯤꯇꯩꯂꯣꯟ</p>
+        <p>Ask anything in Meitei Mayek, or pick an example.</p>
+      </div>
+    </div>
+    <div class="chips" id="chatExamples"></div>
+    <form id="chatForm" class="composer">
+      <textarea id="chatInput" rows="1" placeholder="Type in Meitei Mayek…" aria-label="Message"></textarea>
+      <button type="button" class="icon" data-keys="chatInput" title="Meitei Mayek keyboard" aria-label="Meitei Mayek keyboard">ꯀ</button>
+      <button type="submit" class="icon send" id="chatSend" aria-label="Send">&#x2191;</button>
+    </form>
+    <div class="keypad" data-for="chatInput" hidden></div>
+    <div class="row between">
+      <label class="toggle"><input type="checkbox" id="think"> Step-by-step (maths)</label>
+      <button type="button" class="link" id="newChat">New chat</button>
+    </div>
+  </section>
+
+  <!-- Translate -->
+  <section id="translate" class="panel" role="tabpanel" hidden>
+    <div class="row">
+      <div class="seg" id="direction">
+        <button data-dir="en2mni" aria-pressed="true">English → Meitei Mayek</button>
+        <button data-dir="mni2en" aria-pressed="false">Meitei Mayek → English</button>
+      </div>
+    </div>
+    <div class="two">
+      <div class="box">
+        <textarea id="mtSrc" rows="6" placeholder="Type or paste text" aria-label="Text to translate"></textarea>
+        <div class="row between small">
+          <button type="button" class="link" data-keys="mtSrc">Meitei Mayek keyboard</button>
+          <button type="button" class="primary" id="mtGo">Translate</button>
+        </div>
+        <div class="keypad" data-for="mtSrc" hidden></div>
+      </div>
+      <div class="box out">
+        <div id="mtOut" class="mt-out" aria-live="polite"></div>
+        <div class="row between small"><span class="muted" id="mtNote"></span>
+          <button type="button" class="link" id="mtCopy">Copy</button></div>
+      </div>
+    </div>
+    <div class="chips" id="mtExamples"></div>
+  </section>
+
+  <!-- Voice -->
+  <section id="voice" class="panel" role="tabpanel" hidden>
+    <div class="voice-stage">
+      <button id="mic" class="mic" aria-label="Ask a question out loud">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+      </button>
+      <p id="micHint" class="muted">Tap and ask a question in Manipuri. Tap again when you're done.</p>
+      <div class="seg small" id="voicePick">
+        <button data-voice="F" aria-pressed="true">Female voice</button>
+        <button data-voice="M" aria-pressed="false">Male voice</button>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step" id="stepHear"><span>1</span> Listening</div>
+      <div class="step" id="stepThink"><span>2</span> Thinking</div>
+      <div class="step" id="stepSpeak"><span>3</span> Speaking</div>
+    </div>
+    <div class="card voice-out">
+      <label>What I heard</label>
+      <p id="heard" class="mayek">&nbsp;</p>
+      <label>Reply</label>
+      <p id="reply" class="mayek">&nbsp;</p>
+    </div>
+    <div class="chips" id="voiceExamples"></div>
+  </section>
+
+  <footer>
+    <p id="status" class="muted" aria-live="polite"></p>
+    <p class="fine">MeiteiLon-2B is a small model: it can be wrong, especially about facts, names and dates. Speech
+      can be misheard. Works best in a recent Chrome or Edge on a computer with 8 GB of memory or more; on phones,
+      use the MeiteiLon app. The models download once (1.3 GB for chat, 1.4 GB more for voice) and stay in
+      this browser.
+      <a href="https://huggingface.co/Chingkheinganba/meiteilon-2b-gguf" target="_blank" rel="noopener">Model</a> ·
+      <a href="https://huggingface.co/Chingkheinganba/meiteilon-stt" target="_blank" rel="noopener">Speech recognition</a> ·
+      <a href="https://huggingface.co/Chingkheinganba/meiteilon-tts-web" target="_blank" rel="noopener">Speech synthesis</a> ·
+      <a href="https://github.com/chingkheinganba231005/Meitei-Mayek-LLM" target="_blank" rel="noopener">Code</a></p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

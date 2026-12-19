@@ -4,6 +4,7 @@
 
 **A 2B open-weights language model for Meitei Mayek · ꯃꯩꯇꯩ ꯃꯌꯦꯛ**
 
+[Try it in your browser](https://huggingface.co/spaces/Chingkheinganba/meiteilon-ai) ·
 [Model](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-sft) ·
 [Voice assistant](#voice-assistant) ·
 [Results](#results) ·
@@ -201,6 +202,7 @@ part is one Colab notebook: [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/may
 | `training/` | embedding alignment, continued pretraining, instruction tuning |
 | `bench/` | MayekBench |
 | `voice/` | the voice assistant |
+| `deploy/` | the web app (in-browser, and as a Docker server) |
 | `trackb/` | small Meitei Mayek models trained from scratch on a CPU |
 | `notebooks/` | the GPU pipeline as one Colab notebook |
 

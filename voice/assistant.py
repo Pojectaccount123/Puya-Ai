@@ -17,6 +17,16 @@ from dataclasses import dataclass, field
 import numpy as np
 
 
+QUESTION_END = ("ꯅꯣ", "ꯒꯦ", "ꯔꯥ", "ꯀꯔꯤ", "ꯀꯅꯥ", "ꯀꯗꯥꯏ")
+
+
+def as_question(heard: str) -> str:
+    """The recogniser writes no punctuation; a question mark where the words end like a question helps the model."""
+    if heard and heard[-1] not in "꯫?!.":
+        heard += "?" if heard.split()[-1].endswith(QUESTION_END) else "꯫"
+    return heard
+
+
 @dataclass
 class Turn:
     transcript: str
@@ -59,7 +69,7 @@ class Assistant:
         transcript = text if text is not None else self.hear(wav, sr)
         sec["listen"] = time.time() - t
         t = time.time()
-        reply = self.think(transcript) if transcript else ""
+        reply = self.think(transcript if text is not None else as_question(transcript)) if transcript else ""
         sec["think"] = time.time() - t
         t = time.time()
         audio, rate = self.speak(reply) if reply else (np.zeros(0, np.float32), self.speaker.sample_rate)
