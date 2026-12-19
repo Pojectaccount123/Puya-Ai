@@ -127,8 +127,7 @@ reasoning.
 manipuri-qwen3b-ft (glarp), Sarvam-Translate and its Manipuri fine-tune (arindam77op), and
 IndicTrans2. Translation systems are built for that one job and translate better:
 on the same sentences Sarvam-Translate scores 28.3 (English → Meitei Mayek) and 42.0 (Meitei Mayek →
-English), its Manipuri fine-tune 43.4 (Meitei Mayek → English), and IndicTrans2 32.7 (English →
-Meitei Mayek). They do not hold a conversation or model text in general. Our own Mayek TinyLM
+English), its Manipuri fine-tune 43.4 (Meitei Mayek → English), and IndicTrans2 32.7 and 51.9. They do not hold a conversation or model text in general. Our own Mayek TinyLM
 (27M), a text-only model trained from scratch on the same corpus, predicts the three test texts
 better still (0.80, 0.82, 0.52 bits per byte) but cannot follow instructions. Llama-based Manipuri
 fine-tunes could not be tested: access to their gated base model was not granted to us. Translation
