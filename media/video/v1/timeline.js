@@ -7,7 +7,7 @@
   const V = !!window.VERT;
   const G = V
     ? { W: 1080, H: 1920, tl: 60, tt: 170, tmax: 900, per: 9, bx: 100, by: 72, bw: 960, rowTop: i => 500 + i * 165, barMax: 720,
-        slabPitch: 28.6, PY: [422, 558, 717, 908, 1074], decTop: 846, decSpan: 120 }
+        slabPitch: 28.6, PY: [392, 528, 687, 878, 1044], decTop: 816, decSpan: 120 }
     : { W: 1920, H: 1080, tl: 160, tt: 50, tmax: 1500, per: 19, bx: 84, by: 64, bw: 1600, rowTop: i => 350 + i * 82, barMax: 1000,
         slabPitch: 16.4, PX: [255, 570, 905, 1310, 1680] };
 

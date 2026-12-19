@@ -11,7 +11,7 @@ html, body { width: 1080px; height: 1920px; }
 .step .d { font-size: 21px; margin-top: 10px; line-height: 1.35; }
 .step .chip { position: absolute; right: 0; top: 10px; margin: 0; vertical-align: 0; font-size: 14px; }
 
-#win { left: 40px; top: 400px; width: 1000px; height: 1180px; border-radius: 36px; }
+#win { left: 40px; top: 400px; width: 1000px; height: 1120px; border-radius: 36px; }
 #win .tbar { height: 76px; padding: 0 32px; }
 #win .cd { width: 15px; height: 15px; }
 #win .title { font-size: 22px; }
@@ -64,5 +64,5 @@ html, body { width: 1080px; height: 1920px; }
 #fine { left: 60px; right: 60px; bottom: 360px; font-size: 20px; }
 
 /* MeiteiLon AI lockup stays at the top for the whole video; scenes sit below it */
-#brand { position: absolute; left: 50%; top: 24px; width: 600px; transform: translateX(-50%); z-index: 50; }
+#brand { position: absolute; left: 50%; top: 124px; width: 600px; transform: translateX(-50%); z-index: 50; }
 .scene { top: 120px; }
