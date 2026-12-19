@@ -14,7 +14,9 @@ v4 changes the data, not the recipe:
   chat_mni          Dolly, no_robots and OASST2 conversations (short everyday questions and chats),
                     translated line by line with IndicTrans2 1B: data_pipeline/chat/chat_mni.jsonl.gz
   chat_pivot        a share of those as "step by step" rows: the <think> block holds the question and
-                    answer in English, then the answer follows in Meetei Mayek (--pivot-frac)
+                    answer in English, then the answer follows in Meetei Mayek (--pivot-frac); half
+                    carry the apps' \\boxed{} instruction, which the step-by-step button adds to any
+                    question, and are answered in plain text, as only maths answers go in a box
   chat_en           some of the English originals, so the model keeps its English knowledge (--en-rows)
   chat_qmt          questions translated mni->en and en->mni, so short Mayek questions map onto what
                     the model knows in English (--qmt)
@@ -22,6 +24,8 @@ v4 changes the data, not the recipe:
                     (data_pipeline/chat_seed.py), Mayek and English, repeated --seed-reps times
   wiki_qa           "what is X / tell me about X" answered with the lead of the Manipuri Wikipedia
                     article: data_pipeline/chat/wiki_qa.jsonl.gz
+  chat_history      a one-turn question from chat_mni, chat_seed or wiki_qa asked after an earlier,
+                    unrelated exchange, as the apps send the last exchange with every message
 
 Rows sharing a word 8-gram with an evaluation set are dropped, and so are chat rows whose question
 matches a MayekQA general or Manipur question (bench/mayekqa.jsonl).
@@ -43,6 +47,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from data_pipeline import chat_seed as CS  # noqa: E402
+from data_pipeline.build_math import BOXED_INSTR  # noqa: E402
 from data_pipeline.build_corpus import eval_ngrams  # noqa: E402
 from data_pipeline.build_sft import MT_EN2MNI, MT_MNI2EN, row  # noqa: E402
 from mayek import script as S  # noqa: E402
@@ -189,6 +194,33 @@ def dialog_rows(it2: dict, n_names: int = 8) -> list[dict]:
     return out
 
 
+def single_turn_pairs(rows: list[dict], sources: set[str]) -> list[tuple[str, str, str]]:
+    """(question, answer, licence) for one-turn, non-thinking Mayek rows of the given sources."""
+    out = []
+    for r in rows:
+        if r["source"] in sources and r["prompt"].count("<|im_start|>user") == 1 and r["prompt"].endswith("</think>\n\n"):
+            q, a = user_text(r["prompt"]), r["completion"][:-len(IM_END)]
+            if S.mayek_purity(q + " " + a) >= 0.9:
+                out.append((q, a, r["license"]))
+    return out
+
+
+def history_rows(rows: list[dict], n: int, rng, max_prev: int = 500) -> list[dict]:
+    """A question asked after an earlier, unrelated exchange: the app always sends the last exchange
+    as history, and the answer must be to the new question."""
+    pairs = single_turn_pairs(rows, {"chat_mni", "chat_seed", "wiki_qa"})
+    short = [p for p in pairs if len(p[0]) + len(p[1]) <= max_prev]
+    out = []
+    for i in range(min(n, len(pairs))):
+        (u0, a0, l0), (u1, a1, l1) = rng.choice(short), rng.choice(pairs)
+        if u0 == u1:
+            continue
+        lic = l1 if l0 == l1 else f"{l0}; {l1}"
+        msgs = [{"role": "user", "content": u0}, {"role": "assistant", "content": a0}, {"role": "user", "content": u1}]
+        out.append(row(f"hist-{i}", "chat_history", lic, "chat", msgs, a1))
+    return out
+
+
 # ----------------------------------------------------------------------------- translated conversations
 def _pool_messages(r):
     return [{"role": m["role"], "content": CS.fix_mni(m["content"])} for m in r["mni"]]
@@ -212,9 +244,11 @@ def pool_rows(pool: list[dict], pivot_frac: float, en_rows: int, qmt: tuple[int,
         m = _pool_messages(r)
         out.append(row(f"chat-{r['id']}", "chat_mni", r["license"], "chat", m[:-1], m[-1]["content"]))
     single = [r for r in ok if len(r["messages"]) == 2]
-    for r in rng.sample(single, int(len(single) * pivot_frac)):
+    for k, r in enumerate(rng.sample(single, int(len(single) * pivot_frac))):
         m = _pool_messages(r)
         why = pivot_reasoning(r["messages"][0]["content"], r["messages"][1]["content"])
+        if k % 2:   # the apps' "step by step" button adds the maths instruction to any question
+            m[0] = {"role": "user", "content": f"{m[0]['content']}\n\n{BOXED_INSTR}"}
         out.append(row(f"pivot-{r['id']}", "chat_pivot", r["license"], "chat_think", m[:1], m[1]["content"], why))
     for r in rng.sample(pool, min(en_rows, len(pool))):
         m = r["messages"]
@@ -315,6 +349,7 @@ _PERSON = re.compile(r"ꯄꯣꯛꯈꯤ|ꯁꯤꯟꯂꯣꯏ|ꯁꯛꯇꯝ ꯂꯥꯡ
                      r"|ꯁꯩꯔꯦꯡꯕ|ꯂꯩꯃꯅꯤ|ꯃꯄꯥꯅꯤ|ꯃꯃꯥꯅꯤ|ꯃꯆꯥꯅꯨꯄꯥ|ꯃꯆꯥꯅꯨꯄꯤ|ꯑꯃꯥꯏꯕ|ꯑꯣꯖꯥ|ꯂꯥꯏꯂꯦꯝꯄꯤ")
 _REPEATED_SIGN = re.compile(r"([\uABE3-\uABEA])\1")
 _LONSUM_I = "\uABE2"
+_MARKUP = re.compile(r"^(?:(?:thumb|left|right|centre|center|upright|frameless|frame|\d*x?\d+px|alt=[^꯫]*)[꯫|.]\s*)+", re.I)
 
 
 def genitive(word: str) -> str:
@@ -327,13 +362,19 @@ def wiki_lead(title: str, text: str, max_chars: int = 400) -> tuple[str, str] | 
     t = re.sub(r"\s*\(.*?\)\s*", "", S.normalize(title)).strip()
     if not t or _DIGIT.search(t) or re.search("[A-Za-z]", t):
         return None
-    lead = S.normalize(text.strip().split("\n")[0])
-    lead = re.sub(r"https?://\S+", "", lead)
-    lead = re.sub(r"\([^()]*[A-Za-z][^()]*\)|\(\s*[,;]?\s*\)", "", lead)
-    lead = re.sub(r"\s+", " ", lead).strip().replace(_LONSUM_I, "ꯏ")
-    lead = re.sub(r" +([꯫,])", r"\1", lead)   # Wikipedia often writes "ꯑꯃꯅꯤ ꯫"; published text has no space
     t = t.replace(_LONSUM_I, "ꯏ")
-    if not lead.startswith(t):
+    lead = None
+    for line in [l for l in text.strip().split("\n") if l.strip()][:6]:   # skip image captions and markup lines
+        line = _MARKUP.sub("", S.normalize(line))
+        line = re.sub(r"https?://\S+", "", line)
+        line = re.sub(r"\[[\d꯰-꯹]*\]?\s*", "", line)  # footnote markers such as [꯲]
+        line = re.sub(r"\([^()]*[A-Za-z][^()]*\)|\(\s*[,;]?\s*\)", "", line)
+        line = re.sub(r"\s+", " ", line).strip().replace(_LONSUM_I, "ꯏ")
+        line = re.sub(r" +([꯫,])", r"\1", line)   # Wikipedia often writes "ꯑꯃꯅꯤ ꯫"; published text has no space
+        if line.startswith(t):
+            lead = line
+            break
+    if lead is None:
         return None
     sents = [s.strip() for s in re.split(r"(?<=꯫)", lead) if s.strip()]
     if not sents or not re.search(r"ꯅꯤ꯫$", sents[0]):
@@ -436,6 +477,7 @@ def main():
     ap.add_argument("--en-rows", type=int, default=6000)
     ap.add_argument("--qmt", default="2000,1000", help="question translation rows: mni->en,en->mni")
     ap.add_argument("--seed-reps", type=int, default=3)
+    ap.add_argument("--history-rows", type=int, default=3000, help="questions asked after an unrelated earlier exchange")
     ap.add_argument("--val-frac", type=float, default=0.01)
     args = ap.parse_args()
     rng = random.Random(0)
@@ -457,6 +499,7 @@ def main():
     wiki = os.path.join(args.chat, "wiki_qa.jsonl.gz")
     if os.path.exists(wiki):
         rows += wiki_rows(wiki)
+    rows += history_rows(rows, args.history_rows, rng)
 
     grams = eval_ngrams()
     heldout_mni = {q for _, q in heldout}

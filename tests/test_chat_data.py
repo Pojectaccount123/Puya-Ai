@@ -129,3 +129,21 @@ def test_translation_rows():
     en, mn = B.mt_pair(by["bpcc_paragraph"][0])
     assert en.count("Sentence") >= 2 and mn.count("꯫") >= 2                 # several sentences, both sides
     assert B.mt_pair(by["chat_paragraph_mt"][0]) == ("First thing. Second thing.", "ꯑꯍꯥꯅꯕ꯫ ꯑꯅꯤꯁꯨꯕ꯫")
+
+
+def test_history_rows():
+    import random
+    from data_pipeline.build_sft import row
+    q = ["ꯃꯅꯤꯄꯨꯔ ꯀꯗꯥꯏꯗꯥ ꯂꯩꯕꯒꯦ?", "ꯑꯉꯧꯕ ꯀꯔꯤꯅꯣ?", "ꯅꯨꯃꯤꯠ ꯀꯔꯤꯅꯣ?"]
+    a = ["ꯃꯅꯤꯄꯨꯔ ꯚꯥꯔꯠꯇꯥ ꯂꯩ꯫", "ꯑꯉꯧꯕ ꯃꯆꯨꯅꯤ꯫", "ꯅꯨꯃꯤꯠ ꯊꯋꯥꯟꯃꯤꯆꯥꯛꯅꯤ꯫"]
+    rows = [row(f"w{i}", "wiki_qa", "cc-by-sa-4.0", "wiki_qa", [{"role": "user", "content": x}], y)
+            for i, (x, y) in enumerate(zip(q, a))]
+    rows.append(row("en", "chat_seed", "mit", "seed", [{"role": "user", "content": "Hi"}], "Hello!"))
+    rows.append(row("mt", "bpcc_mt", "cc-by-4.0", "mt_en2mni", [{"role": "user", "content": "Translate: Hi"}], "ꯍꯥꯏ"))
+    out = B.history_rows(rows, 20, random.Random(0))
+    assert out and all(r["source"] == "chat_history" for r in out)
+    for r in out:
+        assert r["prompt"].count("<|im_start|>user") == 2 and r["prompt"].count("<|im_start|>assistant") == 2
+        assert "Hi" not in r["prompt"] and "Translate" not in r["prompt"]
+        last_q = B.user_text(r["prompt"])
+        assert r["completion"].startswith(a[q.index(last_q)])
