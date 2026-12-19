@@ -2,6 +2,7 @@
 
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { gigabytes, packBytes, type Pack } from '../models';
+import { lastExit } from '../native';
 import { C } from './theme';
 
 const LINKS: [string, string][] = [
@@ -15,6 +16,7 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
   open: boolean; onClose: () => void; voice: 'F' | 'M'; setVoice: (v: 'F' | 'M') => void;
   have: Record<Pack, boolean>; onRemove: (p: Pack) => void;
 }) {
+  const exitLine = open ? lastExit(false) : '';
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} transparent={false}>
       <View style={s.sheet}>
@@ -51,6 +53,7 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
           <Text style={s.h3}>ABOUT</Text>
           <Text style={s.p}>MeiteiLon-2B is an open-weights language model for Manipuri written in Meitei Mayek. It is a small
             model and can be wrong, especially about facts, names and dates. Speech can be misheard.</Text>
+          {!!exitLine && <Text style={[s.note, { marginTop: 10 }]} selectable>{exitLine}</Text>}
           <View style={s.links}>
             {LINKS.map(([label, url]) => (
               <Pressable key={label} onPress={() => Linking.openURL(url)} hitSlop={6}><Text style={s.link}>{label}</Text></Pressable>

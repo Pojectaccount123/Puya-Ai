@@ -31,14 +31,18 @@ export async function askMicrophone(): Promise<boolean> {
 
 export const startRecording = () => Native.recStart();
 
-// Why Android closed the app last time it was on screen, as one line (Android only, shown once).
-export function lastExitNote(): string {
+// The last time Android closed the app (Android only), as one line. note: for the voice tab, only a
+// close that happened on screen and was not reported before, and only once.
+export function lastExit(note: boolean): string {
   try {
-    const x = Native.lastExit?.();
-    if (!x) return '';
+    const x = Native.lastExit?.(note);
+    if (!x || (note && !(x.fresh && x.onScreen))) return '';
+    const when = new Date(x.time).toLocaleString();
     const mem = x.memoryMB > 0 ? `, using ${(x.memoryMB / 1024).toFixed(1)} GB` : '';
-    const more = x.description ? ` (${x.description.slice(0, 100)})` : '';
-    return `MeiteiLon closed last time because ${x.reason}${mem}${more}.`;
+    const more = x.description ? ` (${x.description.slice(0, 120)})` : '';
+    return note
+      ? `MeiteiLon closed last time because ${x.reason}${mem}${more}.`
+      : `Last closed by Android: ${x.reason}${mem}, ${x.onScreen ? 'while on screen' : 'in the background'}, ${when}${more}.`;
   } catch {
     return '';
   }

@@ -11,8 +11,9 @@ declare class MeiteilonNativeModule extends NativeModule<{}> {
   ortTake(id: number, name: string): ArrayBuffer;
   ortRelease(id: number): void;
 
-  // Android only: why Android last closed the app while it was on screen, reported once.
-  lastExit?(): { reason: string; description: string; memoryMB: number } | null;
+  // Android only: the last time Android closed the app for a reason other than the user.
+  lastExit?(markSeen: boolean): { reason: string; description: string; memoryMB: number; onScreen: boolean;
+    fresh: boolean; time: number } | null;
 
   // Microphone: float32 mono samples at the returned rate (16 kHz on iOS; 16 kHz on Android when the phone allows it).
   recPermitted(): boolean;

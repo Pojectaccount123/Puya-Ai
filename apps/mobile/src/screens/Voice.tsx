@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { parseWav, resample } from '../audio';
 import { generate, loadBrain } from '../brain';
-import { askMicrophone, ears, lastExitNote, mouth, play, startRecording, stopPlaying, stopRecording } from '../native';
-import { asQuestion, dropListMarker, endsSentence, sentences } from '../text';
+import { askMicrophone, ears, lastExit, mouth, play, startRecording, stopPlaying, stopRecording } from '../native';
+import { asQuestion, dropListMarker, endsSentence, sentences, speechPieces } from '../text';
 import { Bars, BotTurn, Hello, MicGlyph, Suggestions, UserBubble } from '../ui/parts';
 import { base, C } from '../ui/theme';
 
@@ -27,7 +27,7 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
   const busy = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  useEffect(() => { const note = lastExitNote(); if (note) setError(note); }, []);
+  useEffect(() => { const note = lastExit(true); if (note) setError(note); }, []);
 
   const state = (o: Orb, h: string) => { setOrb(o); setHint(h); };
   const update = (id: number, patch: Partial<Exchange>) => setList(l => l.map(x => (x.id === id ? { ...x, ...patch } : x)));
@@ -54,7 +54,7 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
       const done: string[] = [], spoken: Promise<void>[] = [];
       const speak = (s: string) => {
         state('speaking', 'Speaking…');
-        spoken.push(mouth.speak(s, voice).then(play));
+        for (const piece of speechPieces(s)) spoken.push(mouth.speak(piece, voice).then(play));
       };
       const [, answer] = await generate([{ role: 'user', content: asQuestion(heard) }], {
         maxTokens: 160,
