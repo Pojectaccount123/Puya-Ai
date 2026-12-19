@@ -51,22 +51,25 @@ def clean(text: str) -> str:
 
 
 # ----------------------------------------------------------------------------- generation
-def gen_llamacpp(items, url: str, max_new: int) -> list[str]:
+def complete_llamacpp(prompts: list[str], url: str, max_new: int, repeat_penalty: float = 1.1) -> list[str]:
+    """Greedy completions from a llama.cpp server, one prompt at a time (as the apps run it)."""
     import urllib.request
 
     out = []
-    for i, x in enumerate(items):
-        body = {"prompt": prompt(x["q_mni"]), "n_predict": max_new, "temperature": 0, "repeat_penalty": 1.1,
+    for i, p in enumerate(prompts):
+        body = {"prompt": p, "n_predict": max_new, "temperature": 0, "repeat_penalty": repeat_penalty,
                 "stop": STOPS, "cache_prompt": False}
         req = urllib.request.Request(url.rstrip("/") + "/completion", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
         out.append(clean(json.loads(urllib.request.urlopen(req, timeout=600).read())["content"]))
         if i % 10 == 0:
-            print(f"  {i + 1}/{len(items)}", flush=True)
+            print(f"  {i + 1}/{len(prompts)}", flush=True)
     return out
 
 
-def gen_hf(items, model: str, max_new: int, batch: int, adapter: str | None = None) -> list[str]:
+def complete_hf(prompts: list[str], model: str, max_new: int, batch: int, adapter: str | None = None,
+                repetition_penalty: float = 1.1) -> list[str]:
+    """Greedy completions from a transformers checkpoint, batched with left padding."""
     import torch
 
     from bench.run_bench import LM
@@ -77,17 +80,26 @@ def gen_hf(items, model: str, max_new: int, batch: int, adapter: str | None = No
     tok.padding_side = "left"
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
-    prompts = [prompt(x["q_mni"]) for x in items]
-    out = []
-    for i in range(0, len(prompts), batch):
-        enc = tok(prompts[i:i + batch], return_tensors="pt", padding=True, add_special_tokens=False).to(device)
+    order = sorted(range(len(prompts)), key=lambda i: len(prompts[i]))   # similar lengths share a batch
+    out = [""] * len(prompts)
+    for i in range(0, len(order), batch):
+        idx = order[i:i + batch]
+        enc = tok([prompts[j] for j in idx], return_tensors="pt", padding=True, add_special_tokens=False).to(device)
         with torch.no_grad(), torch.autocast(device_type=device, dtype=torch.bfloat16):
-            g = lm.model.generate(**enc, max_new_tokens=max_new, do_sample=False, repetition_penalty=1.1,
+            g = lm.model.generate(**enc, max_new_tokens=max_new, do_sample=False, repetition_penalty=repetition_penalty,
                                   pad_token_id=tok.pad_token_id, stop_strings=STOPS, tokenizer=tok)
-        for row in g[:, enc["input_ids"].shape[1]:]:
-            out.append(clean(tok.decode(row, skip_special_tokens=False)))
+        for j, row in zip(idx, g[:, enc["input_ids"].shape[1]:]):
+            out[j] = clean(tok.decode(row, skip_special_tokens=False))
         print(f"  {min(i + batch, len(prompts))}/{len(prompts)}", flush=True)
     return out
+
+
+def gen_llamacpp(items, url: str, max_new: int) -> list[str]:
+    return complete_llamacpp([prompt(x["q_mni"]) for x in items], url, max_new)
+
+
+def gen_hf(items, model: str, max_new: int, batch: int, adapter: str | None = None) -> list[str]:
+    return complete_hf([prompt(x["q_mni"]) for x in items], model, max_new, batch, adapter)
 
 
 # ----------------------------------------------------------------------------- scoring

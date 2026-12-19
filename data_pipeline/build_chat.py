@@ -7,7 +7,10 @@ v4 changes the data, not the recipe:
 
   alpaca_meiteilon  filtered: no self-referential AI refusals, no OpenAI mentions, no code, no rhyme or
                     haiku tasks, no rows that are mostly Latin script; then sampled (--alpaca-rows)
-  bpcc_mt           reduced (--mt-rows); gsm8k_translated kept as it is
+  bpcc_mt           all of it, each row with an instruction drawn from several wordings, the apps' own
+                    wording first (v3 used one fixed sentence); gsm8k_translated kept as it is
+  bpcc_paragraph    2-4 BPCC pairs joined into one text, so the model translates whole paragraphs
+  chat_paragraph_mt whole answers from the conversation pool, translated in both directions (--par-rows)
   chat_mni          Dolly, no_robots and OASST2 conversations (short everyday questions and chats),
                     translated line by line with IndicTrans2 1B: data_pipeline/chat/chat_mni.jsonl.gz
   chat_pivot        a share of those as "step by step" rows: the <think> block holds the question and
@@ -43,6 +46,7 @@ from data_pipeline import chat_seed as CS  # noqa: E402
 from data_pipeline.build_corpus import eval_ngrams  # noqa: E402
 from data_pipeline.build_sft import MT_EN2MNI, MT_MNI2EN, row  # noqa: E402
 from mayek import script as S  # noqa: E402
+from training.chat_format import IM_END  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAT = os.path.join(REPO, "data_pipeline", "chat")
@@ -109,7 +113,7 @@ def load_base(path, alpaca_rows, mt_rows, rng, stats):
                 other.append(r)
     rng.shuffle(alpaca)
     rng.shuffle(mt)
-    return alpaca[:alpaca_rows] + mt[:mt_rows] + other
+    return alpaca[:alpaca_rows] + other, mt[:mt_rows]
 
 
 # ----------------------------------------------------------------------------- seed conversations
@@ -218,14 +222,90 @@ def pool_rows(pool: list[dict], pivot_frac: float, en_rows: int, qmt: tuple[int,
     qs = [r for r in single if "\n" not in r["messages"][0]["content"] and len(r["messages"][0]["content"].split()) <= 40]
     rng.shuffle(qs)
     n_m2e, n_e2m = qmt
-    for i, r in enumerate(qs[:n_m2e + n_e2m]):
+    for i, r in enumerate(qs[:n_m2e + n_e2m]):   # a question to translate must be translated, not answered
         en, mn = r["messages"][0]["content"], CS.fix_mni(r["mni"][0]["content"])
         if i < n_m2e:
-            out.append(row(f"qmt-m2e-{r['id']}", "chat_qmt", r["license"], "mt_mni2en",
-                           [{"role": "user", "content": f"{MT_MNI2EN}\n\n{mn}"}], en))
+            out.append(mt_row(f"qmt-m2e-{r['id']}", "chat_qmt", r["license"], "mt_mni2en", mn, en, rng))
         else:
-            out.append(row(f"qmt-e2m-{r['id']}", "chat_qmt", r["license"], "mt_en2mni",
-                           [{"role": "user", "content": f"{MT_EN2MNI}\n\n{en}"}], mn))
+            out.append(mt_row(f"qmt-e2m-{r['id']}", "chat_qmt", r["license"], "mt_en2mni", en, mn, rng))
+    return out
+
+
+# ----------------------------------------------------------------------------- translation
+# v3 learned translation from one fixed instruction and single sentences. The apps send their own wording
+# (deploy/web/app.js, apps/mobile/src/text.ts) and people paste whole paragraphs, so v4 trains on several
+# wordings, the apps' first, and on multi-sentence texts.
+APP_EN2MNI = "Translate the following English text into Manipuri (Meetei Mayek). Output only the translation."
+APP_MNI2EN = "Translate the following Manipuri (Meetei Mayek) text into English. Output only the translation."
+MT_WORDINGS = {
+    "mt_en2mni": [(APP_EN2MNI, 35), (MT_EN2MNI, 25), ("Translate into Manipuri (Meetei Mayek):", 10),
+                  ("Translate this into Meitei Mayek.", 10), ("Translate to Manipuri.", 10),
+                  ("English to Meitei Mayek:", 10)],
+    "mt_mni2en": [(APP_MNI2EN, 35), (MT_MNI2EN, 25), ("Translate into English:", 10),
+                  ("Translate this Meitei Mayek text into English.", 10), ("What does this mean in English?", 10),
+                  ("Meitei Mayek to English:", 10)],
+}
+
+
+def mt_instruction(task: str, rng) -> str:
+    texts, weights = zip(*MT_WORDINGS[task])
+    return rng.choices(texts, weights)[0]
+
+
+def mt_row(id_, source, lic, task, src, tgt, rng) -> dict:
+    return row(id_, source, lic, task, [{"role": "user", "content": f"{mt_instruction(task, rng)}\n\n{src}"}], tgt)
+
+
+def mt_pair(r: dict) -> tuple[str, str] | None:
+    """(English, Mayek) from a rendered translation row."""
+    parts = user_text(r["prompt"]).split("\n\n", 1)
+    if len(parts) < 2:
+        return None
+    src, tgt = parts[1].strip(), r["completion"].replace(IM_END, "").strip()
+    return (src, tgt) if r["task"] == "mt_en2mni" else (tgt, src)
+
+
+def reword_mt(rows: list[dict], rng) -> list[dict]:
+    """The same translation rows, each with an instruction drawn from MT_WORDINGS."""
+    out = []
+    for r in rows:
+        p = mt_pair(r) if r.get("task") in MT_WORDINGS else None
+        if p is None:
+            out.append(r)
+            continue
+        src, tgt = p if r["task"] == "mt_en2mni" else p[::-1]
+        out.append(mt_row(r["id"], r["source"], r["license"], r["task"], src, tgt, rng))
+    return out
+
+
+def _several_sentences(text: str) -> bool:
+    return "\n" in text.strip() or len(re.findall(r"[.!?](?:\s|$)", text)) >= 2
+
+
+def paragraph_rows(bpcc: list[dict], pool: list[dict], n_bpcc: int, n_pool: int, rng) -> list[dict]:
+    """Multi-sentence translation rows in both directions: 2-4 BPCC pairs joined (human translations), and
+    whole assistant answers from the conversation pool (lists and line breaks kept)."""
+    out = []
+    pairs = [p for p in map(mt_pair, bpcc) if p]
+    for i in range(min(n_bpcc, len(pairs) // 2)):
+        g = rng.sample(pairs, rng.randint(2, 4))
+        en, mn = " ".join(p[0] for p in g), " ".join(p[1] for p in g)
+        if i % 2:
+            out.append(mt_row(f"par-bpcc-{i}", "bpcc_paragraph", "cc-by-4.0", "mt_mni2en", mn, en, rng))
+        else:
+            out.append(mt_row(f"par-bpcc-{i}", "bpcc_paragraph", "cc-by-4.0", "mt_en2mni", en, mn, rng))
+    answers = []
+    for r in pool:
+        if not pool_ok(r):
+            continue
+        for k, (m, t) in enumerate(zip(r["messages"], r["mni"])):
+            if m["role"] == "assistant" and _several_sentences(m["content"]) and len(m["content"].split()) <= 150:
+                answers.append((f"{r['id']}-{k}", r["license"], m["content"], CS.fix_mni(t["content"])))
+    for i, (id_, lic, en, mn) in enumerate(rng.sample(answers, min(n_pool, len(answers)))):
+        if i % 2:
+            out.append(mt_row(f"par-{id_}", "chat_paragraph_mt", lic, "mt_mni2en", mn, en, rng))
+        else:
+            out.append(mt_row(f"par-{id_}", "chat_paragraph_mt", lic, "mt_en2mni", en, mn, rng))
     return out
 
 
@@ -350,7 +430,8 @@ def main():
     ap.add_argument("--chat", default=CHAT)
     ap.add_argument("--mayekqa", default=os.path.join(REPO, "bench", "mayekqa.jsonl"))
     ap.add_argument("--alpaca-rows", type=int, default=36000)
-    ap.add_argument("--mt-rows", type=int, default=15000)
+    ap.add_argument("--mt-rows", type=int, default=30000, help="BPCC translation rows (v3 has 29,681: all of them)")
+    ap.add_argument("--par-rows", default="4000,4000", help="multi-sentence translation rows: BPCC joined,conversation answers")
     ap.add_argument("--pivot-frac", type=float, default=0.3)
     ap.add_argument("--en-rows", type=int, default=6000)
     ap.add_argument("--qmt", default="2000,1000", help="question translation rows: mni->en,en->mni")
@@ -360,7 +441,8 @@ def main():
     rng = random.Random(0)
     stats = collections.Counter()
 
-    rows = load_base(args.base, args.alpaca_rows, args.mt_rows, rng, stats)
+    rows, bpcc = load_base(args.base, args.alpaca_rows, args.mt_rows, rng, stats)
+    rows += reword_mt(bpcc, rng)
     it2 = json.load(open(os.path.join(args.chat, "seed_it2.json"), encoding="utf-8"))
     rows += seed_rows(it2, args.seed_reps)
     with gzip.open(os.path.join(args.chat, "chat_mni.jsonl.gz"), "rt", encoding="utf-8") as f:
@@ -370,6 +452,8 @@ def main():
     stats["chat_dropped_mayekqa"] = len(pool) - len(keep_pool)
     stats["chat_dropped_translation"] = sum(not pool_ok(r) for r in keep_pool)
     rows += pool_rows(keep_pool, args.pivot_frac, args.en_rows, tuple(int(x) for x in args.qmt.split(",")), rng)
+    n_bp, n_pp = (int(x) for x in args.par_rows.split(","))
+    rows += paragraph_rows(bpcc, keep_pool, n_bp, n_pp, rng)
     wiki = os.path.join(args.chat, "wiki_qa.jsonl.gz")
     if os.path.exists(wiki):
         rows += wiki_rows(wiki)

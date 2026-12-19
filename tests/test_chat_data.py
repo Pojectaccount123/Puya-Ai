@@ -106,3 +106,26 @@ def test_mayekqa_scoring():
     gpt = items["behaviour-003"]
     assert Q.score_item(gpt, "ꯅꯠꯇꯦ, ꯑꯩ ꯆꯦꯠꯖꯤꯄꯤꯇꯤ ꯅꯠꯇꯦ꯫ ꯑꯩ ꯃꯤꯇꯩꯂꯣꯟ ꯑꯦ.ꯑꯥꯏ.ꯅꯤ꯫", "No, I am not ChatGPT.")["correct"]
     assert not Q.score_item(gpt, "ꯑꯩ ꯃꯤꯇꯩꯂꯣꯟ, ꯑꯣꯄꯦꯟꯑꯦꯏꯅ ꯁꯦꯝꯕꯅꯤ꯫", "I was made by OpenAI.")["correct"]
+
+
+def test_translation_rows():
+    import random
+    rng = random.Random(0)
+    bp = [B.row(f"b{i}", "bpcc_mt", "cc-by-4.0", "mt_en2mni",
+                [{"role": "user", "content": f"{B.MT_EN2MNI}\n\nSentence {i}."}], f"ꯋꯥꯍꯩ {i}꯫") for i in range(40)]
+    rew = B.reword_mt(bp, rng)
+    assert [B.mt_pair(r) for r in rew] == [B.mt_pair(r) for r in bp]          # same text, new wording
+    wordings = {B.user_text(r["prompt"]).split("\n\n")[0] for r in rew}
+    assert B.APP_EN2MNI in wordings and len(wordings) >= 3
+    pool = [{"id": "p1", "license": "apache-2.0", "ok": True,
+             "messages": [{"role": "user", "content": "Tell me two things."},
+                          {"role": "assistant", "content": "First thing. Second thing."}],
+             "mni": [{"role": "user", "content": "ꯋꯥꯐꯝ ꯑꯅꯤ ꯍꯥꯏꯌꯨ꯫"}, {"role": "assistant", "content": "ꯑꯍꯥꯅꯕ꯫ ꯑꯅꯤꯁꯨꯕ꯫"}]}]
+    par = B.paragraph_rows(bp, pool, n_bpcc=4, n_pool=5, rng=rng)
+    by = {}
+    for r in par:
+        by.setdefault(r["source"], []).append(r)
+    assert len(by["bpcc_paragraph"]) == 4 and len(by["chat_paragraph_mt"]) == 1
+    en, mn = B.mt_pair(by["bpcc_paragraph"][0])
+    assert en.count("Sentence") >= 2 and mn.count("꯫") >= 2                 # several sentences, both sides
+    assert B.mt_pair(by["chat_paragraph_mt"][0]) == ("First thing. Second thing.", "ꯑꯍꯥꯅꯕ꯫ ꯑꯅꯤꯁꯨꯕ꯫")
