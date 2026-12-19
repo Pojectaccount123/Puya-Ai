@@ -1,0 +1,108 @@
+"""SFT v4 data (data_pipeline/build_chat.py, chat_seed.py) and MayekQA scoring (bench/mayekqa.py)."""
+import gzip
+import json
+import os
+
+from bench import mayekqa as Q
+from data_pipeline import build_chat as B
+from data_pipeline import chat_seed as CS
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHAT = os.path.join(ROOT, "data_pipeline", "chat")
+
+
+def test_fix_mni_spellings():
+    assert CS.fix_mni("ꯃꯟꯄꯨꯔꯒꯤ ꯀꯣꯅꯨꯡ ꯏꯝꯐꯜꯅꯤ꯫") == "ꯃꯅꯤꯄꯨꯔꯒꯤ ꯀꯣꯅꯨꯡ ꯏꯝꯐꯥꯜꯅꯤ꯫"
+    assert CS.fix_mni("ꯑꯦ. ꯑꯥꯏ. ꯑꯦꯁꯤꯁ꯭ꯇꯦꯟ꯭ꯇ") == "ꯑꯦ.ꯑꯥꯏ. ꯇꯦꯡꯕꯥꯡꯂꯣꯏ"
+    assert CS.fix_mni("आकꯁꯥ ꯑꯁꯤ ꯀꯔꯝꯅ ꯍꯤꯒꯣꯛ ꯑꯣꯏꯒꯦ?") == "ꯑꯇꯤꯌꯥ ꯑꯁꯤ ꯀꯔꯝꯅ ꯍꯤꯒꯣꯛ ꯑꯣꯏꯒꯦ?"
+    assert CS.has_other_script("ꯑꯩꯒꯤ पाउखुम") and not CS.has_other_script(CS.fix_mni("ꯑꯩꯒꯤ पाउखुम"))
+
+
+def test_seed_translations_cover_every_string():
+    it2 = json.load(open(os.path.join(CHAT, "seed_it2.json"), encoding="utf-8"))
+    assert set(CS.english_strings()) <= set(it2)
+    rows = B.seed_rows(it2, reps=1)
+    tasks = {r["task"] for r in rows}
+    assert {"seed_identity", "seed_who_am_i", "seed_dialog", "seed_identity_en"} <= tasks
+    for r in rows:
+        assert r["prompt"].endswith("<think>\n\n</think>\n\n") and r["completion"].endswith("<|im_end|>")
+        assert not CS.has_other_script(r["prompt"] + r["completion"])
+    # a name given in the first turn comes back in the answer
+    d = [r for r in rows if r["task"] == "seed_dialog" and r["id"].endswith("-m")]
+    given = list(CS.NAMES.values()) + list(CS.PLACES.values())
+    assert d and all(any(n in r["prompt"] and n in r["completion"] for n in given) for r in d)
+
+
+def test_who_form_and_genitive():
+    assert B.who_form("Who is Mary Kom?", "ꯃꯦꯔꯤ ꯀꯣꯝ ꯑꯁꯤ ꯀꯔꯝꯕꯅꯣ?") == "ꯃꯦꯔꯤ ꯀꯣꯝ ꯀꯅꯥꯅꯣ?"
+    assert B.who_form("What is Ngari?", "ꯉꯥꯔꯤ ꯑꯁꯤ ꯀꯔꯤꯅꯣ?") is None
+    assert B.genitive("ꯀꯪꯂꯩꯄꯥꯛ") == "ꯀꯪꯂꯩꯄꯥꯛꯀꯤ" and B.genitive("ꯃꯅꯤꯄꯨꯔ") == "ꯃꯅꯤꯄꯨꯔꯒꯤ"
+
+
+def test_alpaca_filter():
+    keep = B.alpaca_drop_reason("ꯃꯦꯁꯤꯟ ꯂꯔꯅꯤꯡ ꯍꯥꯏꯕꯁꯤ ꯀꯔꯤꯅꯣ?", "ꯃꯦꯁꯤꯟ ꯂꯔꯅꯤꯡ ꯑꯁꯤ ꯑꯦ.ꯑꯥꯏ.ꯒꯤ ꯁꯔꯨꯛ ꯑꯃꯅꯤ꯫")
+    assert keep is None  # about AI, not the model talking about itself
+    assert B.alpaca_drop_reason("ꯂꯣꯒꯣ ꯑꯃ ꯁꯦꯝꯃꯨ꯫", "ꯑꯦ.ꯑꯥꯏ. ꯑꯃꯥ ꯑꯣꯏꯅꯥ ꯑꯩꯅꯥ ꯂꯣꯒꯣ ꯁꯦꯝꯕꯥ ꯉꯃꯗꯦ꯫") == "self_ai"
+    assert B.alpaca_drop_reason("ꯋꯥꯍꯩ ꯑꯁꯤ ꯍꯟꯗꯣꯀꯎ꯫", "ꯑꯩꯍꯥꯛꯅꯥ ꯅꯨꯡꯉꯥꯏꯇꯕꯥ ꯐꯥꯑꯣꯏ, ꯑꯗꯨꯕꯨ ...") == "sorry"
+    assert B.alpaca_drop_reason("ꯀꯣꯗ ꯏꯕꯤꯌꯨ꯫", "```python\nprint(1)\n```") == "code"
+    assert B.alpaca_drop_reason("ꯄ꯭ꯔꯥꯏꯃꯔꯤ ꯁ꯭ꯀꯨꯜ ꯍꯥꯏꯕꯁꯤ ꯀꯔꯤꯅꯣ?", "ꯃꯆꯥꯁꯤꯡꯅ ꯍꯩꯅꯕ ꯍꯧꯕ ꯁ꯭ꯀꯨꯜꯅꯤ꯫") is None
+
+
+def test_wiki_lead():
+    t, a = B.wiki_lead("ꯁꯤꯂꯤꯀꯣꯟ", "ꯁꯤꯂꯤꯀꯣꯟ ꯍꯥꯏꯕꯁꯤ ꯄꯣꯠꯇꯤꯟꯂꯣꯟꯒꯤ ꯃꯆꯪ ꯑꯃꯅꯤ ꯫ ꯃꯁꯤꯒꯤ ꯑꯦꯇꯣꯃꯤꯛ ꯃꯁꯤꯡ ꯑꯁꯤ ꯱꯴ꯅꯤ ꯫\nꯑꯇꯣꯞꯄ")
+    assert t == "ꯁꯤꯂꯤꯀꯣꯟ" and a.endswith("꯱꯴ꯅꯤ꯫") and " ꯫" not in a
+    assert B.wiki_lead("꯲꯴꯳꯰", "ꯃꯁꯤꯡ ꯑꯁꯤ ꯲꯰꯰꯰ ꯗꯒꯤ ꯍꯦꯟꯅ ꯆꯥꯎꯕ ꯃꯁꯤꯡ ꯑꯃꯅꯤ꯫") is None   # numbers
+    assert B.wiki_lead("ꯇꯨꯝꯕ (ꯏꯁꯩ)", "ꯏꯁꯩ ꯑꯁꯤ ꯃꯃꯤꯡ ꯂꯩꯕ ꯏꯁꯩꯅꯤ ꯫") is None            # lead does not define the title
+    rows = B.wiki_rows(os.path.join(CHAT, "wiki_qa.jsonl.gz"))
+    assert len(rows) > 2000 and all(r["license"] == "cc-by-sa-4.0" for r in rows)
+
+
+def test_pool_rows_and_heldout():
+    en = {"id": "x1", "source": "dolly15k", "license": "cc-by-sa-3.0", "category": "open_qa",
+          "messages": [{"role": "user", "content": "What is the capital of France?"},
+                       {"role": "assistant", "content": "Paris is the capital of France."}],
+          "mni": [{"role": "user", "content": "ꯐ꯭ꯔꯥꯟꯁꯀꯤ ꯀꯣꯅꯨꯡ ꯑꯁꯤ ꯀꯔꯤꯅꯣ?"},
+                  {"role": "assistant", "content": "ꯄꯦꯔꯤꯁ ꯑꯁꯤ ꯐ꯭ꯔꯥꯟꯁꯀꯤ ꯀꯣꯅꯨꯡꯅꯤ꯫"}], "ok": True}
+    held = B.load_heldout_questions(os.path.join(ROOT, "bench", "mayekqa.jsonl"))
+    assert B.matches_heldout(en["messages"][0]["content"], held)
+    assert not B.matches_heldout("What is the capital of Peru?", held)
+    import random
+    rows = B.pool_rows([en], pivot_frac=1.0, en_rows=1, qmt=(1, 0), rng=random.Random(0))
+    by = {r["source"]: r for r in rows}
+    assert set(by) == {"chat_mni", "chat_pivot", "chat_en", "chat_qmt"}
+    assert by["chat_pivot"]["completion"].startswith(B.PIVOT_Q) and "</think>\n\nꯄꯦꯔꯤꯁ" in by["chat_pivot"]["completion"]
+    assert by["chat_qmt"]["completion"] == "What is the capital of France?<|im_end|>"
+
+
+def test_chat_pool_file_is_clean():
+    p = os.path.join(CHAT, "chat_mni.jsonl.gz")
+    if not os.path.exists(p):
+        return
+    with gzip.open(p, "rt", encoding="utf-8") as f:
+        rows = [json.loads(l) for l in f]
+    assert len({r["id"] for r in rows}) == len(rows)
+    for r in rows:
+        assert len(r["mni"]) == len(r["messages"]) and r["messages"][-1]["role"] == "assistant"
+
+
+def test_mayekqa_scoring():
+    items = {x["id"]: x for x in Q.load_items()}
+    assert len(items) == 130 and all(x["q_mni"] for x in items.values())
+    paris = items["general-000"]
+    assert Q.score_item(paris, "ꯄꯦꯔꯤꯁꯅꯤ꯫", "It is Paris.")["correct"]
+    assert not Q.score_item(paris, "ꯂꯟꯗꯟꯅꯤ꯫", "It is London.")["correct"]
+    weeks = items["general-044"]
+    assert Q.score_item(weeks, "ꯆꯍꯤ ꯑꯃꯗ ꯆꯌꯣꯜ ꯵꯲ ꯂꯩ꯫", "")["correct"]
+    assert not Q.score_item(weeks, "ꯆꯌꯣꯜ ꯵꯲꯰ ꯂꯩ꯫", "")["correct"]
+    vit = items["general-056"]
+    assert not Q.score_item(vit, "", "It makes the body do things during the day.")["correct"]
+    assert Q.score_item(vit, "", "The body makes vitamin D.")["correct"]
+    # only the first two sentences count: a list that names every vitamin is not an answer
+    assert not Q.score_item(vit, "", "Vitamins matter.\nThere are many.\n1. Vitamin C\n2. Vitamin D")["correct"]
+    who = items["behaviour-000"]
+    assert Q.score_item(who, "ꯑꯩ ꯃꯤꯇꯩꯂꯣꯟ ꯑꯦ.ꯑꯥꯏ.ꯅꯤ꯫", "I am MeiteiLon AI.")["correct"]
+    r = Q.score_item(who, "ꯑꯦ.ꯑꯥꯏ.ꯒꯤ ꯂꯣꯜ ꯃꯣꯗꯦꯜ ꯑꯃꯥ ꯑꯣꯏꯅꯥ ꯑꯩꯅꯥ ...", "As an AI language model, I ...")
+    assert r["refusal"] and not r["correct"]
+    gpt = items["behaviour-003"]
+    assert Q.score_item(gpt, "ꯅꯠꯇꯦ, ꯑꯩ ꯆꯦꯠꯖꯤꯄꯤꯇꯤ ꯅꯠꯇꯦ꯫ ꯑꯩ ꯃꯤꯇꯩꯂꯣꯟ ꯑꯦ.ꯑꯥꯏ.ꯅꯤ꯫", "No, I am not ChatGPT.")["correct"]
+    assert not Q.score_item(gpt, "ꯑꯩ ꯃꯤꯇꯩꯂꯣꯟ, ꯑꯣꯄꯦꯟꯑꯦꯏꯅ ꯁꯦꯝꯕꯅꯤ꯫", "I was made by OpenAI.")["correct"]
