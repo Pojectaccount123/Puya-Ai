@@ -45,6 +45,9 @@ def test_numbers_preserved_by_value_and_words():
     assert not numbers_preserved("4 times", "ꯃꯔꯤ ꯍꯦꯟꯅ", words=False)
     assert not numbers_preserved("only 4/5 bloomed", "ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯃꯉꯥ")  # fractions need digits
     assert numbers_preserved("only 4/5 bloomed", "4/5")
+    assert numbers_preserved("about 3.5/7 of it", "꯳.꯵/꯷")   # a decimal before the slash is one number
+    assert numbers_preserved("3.5/7 and 5", "3.5/7 ꯑꯃꯁꯨꯡ 5")
+    assert not numbers_preserved("3.5/7 and 5", "3.5/7")
 
 
 def test_quantity_words_preserved():

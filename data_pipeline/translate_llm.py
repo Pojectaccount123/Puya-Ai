@@ -69,15 +69,21 @@ def numbers_preserved(src: str, out: str, words: bool = True) -> bool:
     written as a Manipuri number word instead."""
     src = re.sub(r"(\d):00\b", r"\1", src)
     # numbers in fractions must stay digits: word order cannot be checked (ꯁꯔꯨꯛ ꯃꯔꯤ ꯊꯣꯛꯄꯒꯤ ꯃꯉꯥ is 5/4, not 4/5)
-    frac = sorted(_value(n) for f in re.findall(r"\d+\s*/\s*\d+", src) for n in NUM.findall(f))
-    want = sorted(_value(n) for n in NUM.findall(src))
+    # fractions are found among the same number tokens, so "3.5/7" is 3.5 and 7, never 5 and 7
+    toks = NUM.findall(src)
+    gaps = [g for g in NUM.split(src)][1:-1]
+    in_frac = [False] * len(toks)
+    for i, gap in enumerate(gaps):
+        if re.fullmatch(r"\s*/\s*", gap):
+            in_frac[i] = in_frac[i + 1] = True
+    frac = sorted(_value(n) for n, f in zip(toks, in_frac) if f)
+    want = sorted(_value(n) for n, f in zip(toks, in_frac) if not f)
     pool = [_value(n) for n in NUM.findall(to_ascii_digits(out))]
     spelled = _number_words(out) if words else []
     for n in frac:
         if n not in pool:
             return False
         pool.remove(n)
-        want.remove(n)
     for n in want:
         if n in pool:
             pool.remove(n)
