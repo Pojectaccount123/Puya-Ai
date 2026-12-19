@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1800px; background: #fff; font-family: "Inter", sans-serif; }
+#sheet { width: 1800px; padding: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; background: #E9E5DB; }
+.tile { border-radius: 22px; display: flex; align-items: center; justify-content: center; min-height: 300px; position: relative; }
+.tile img { display: block; }
+.tile .cap { position: absolute; left: 20px; bottom: 14px; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; }
+.light { background: #F4F1EA; color: #141414; } .white { background: #fff; color: #141414; } .dark { background: #141414; color: #F4F1EA; } .red { background: #B4232A; color: #fff; }
+.wide { grid-column: span 2; }
+.row { display: flex; align-items: flex-end; gap: 36px; }
+.sw { display: flex; gap: 14px; } .sw div { width: 150px; height: 90px; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 600; display: flex; align-items: flex-end; }
+</style></head><body><div id="sheet">
+<div class="tile light"><img src="meiteilon-logo.svg" height="150"><span class="cap">logo · light</span></div>
+<div class="tile dark"><img src="meiteilon-logo-dark.svg" height="150"><span class="cap">logo · dark</span></div>
+<div class="tile white"><img src="meiteilon-logo-stacked.svg" height="260"><span class="cap">stacked</span></div>
+<div class="tile dark"><img src="meiteilon-logo-stacked-dark.svg" height="260"><span class="cap">stacked · dark</span></div>
+<div class="tile red"><img src="meiteilon-logo-on-red.svg" height="150"><span class="cap">on brand red</span></div>
+<div class="tile white"><div class="row">
+  <img src="meiteilon-mark.svg" width="160"><img src="meiteilon-mark.svg" width="96"><img src="meiteilon-mark.svg" width="48"><img src="meiteilon-mark.svg" width="32"><img src="meiteilon-mark.svg" width="16">
+  <img src="meiteilon-avatar.svg" width="160" style="border-radius: 50%"></div><span class="cap">mark · small sizes · round avatar</span></div>
+<div class="tile light wide" style="min-height: 150px"><div class="sw">
+  <div style="background:#B4232A;color:#fff">Red<br>#B4232A</div><div style="background:#141414;color:#F4F1EA">Ink<br>#141414</div>
+  <div style="background:#F4F1EA;color:#141414;border:1px solid #d8d2c4">Paper<br>#F4F1EA</div><div style="background:#E5545A;color:#141414">Red on dark<br>#E5545A</div>
+  <div style="background:#F0B44C;color:#141414">Amber (voice)<br>#F0B44C</div></div><span class="cap">colours</span></div>
+</div></body></html>
