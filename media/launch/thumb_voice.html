@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face { font-family: "Mayek"; src: url("../fonts/NotoSansMeeteiMayek.ttf"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 720px; overflow: hidden; -webkit-font-smoothing: antialiased; font-family: "Inter", sans-serif; }
+.mm { font-family: "Mayek", "Inter", sans-serif; }
+.disp { font-family: "Inter Display", "Inter"; }
+
+body { background: #0B0B0C; color: #F4F1EA; }
+#glow { position: absolute; left: 640px; top: 40px; width: 700px; height: 700px; background: radial-gradient(circle, rgba(240,180,76,.20), rgba(240,180,76,0) 62%); }
+#t { position: absolute; left: 72px; top: 0; bottom: 0; width: 800px; display: flex; flex-direction: column; justify-content: center; }
+#t h1 { font-weight: 700; font-size: 100px; letter-spacing: -0.045em; line-height: 1.02; white-space: nowrap; }
+#t h1 b { color: #F0B44C; font-weight: 700; }
+#t p { margin-top: 34px; font-size: 34px; font-weight: 500; color: #9C978D; letter-spacing: -0.01em; }
+#mic { position: absolute; left: 930px; top: 170px; width: 200px; height: 200px; border-radius: 50%; background: #F0B44C; display: flex; align-items: center; justify-content: center; }
+.ring { position: absolute; left: 930px; top: 170px; width: 200px; height: 200px; border-radius: 50%; border: 3px solid rgba(240,180,76,.5); }
+#wave { position: absolute; left: 790px; top: 480px; width: 480px; height: 150px; }
+#wave i { position: absolute; top: 50%; width: 9px; border-radius: 5px; background: #F0B44C; }
+</style></head><body>
+<div id="glow"></div>
+<div id="t"><h1 class="disp">The <b>first</b> open<br>Manipuri<br>voice assistant.</h1><p>in Meitei Mayek, on your own computer</p></div>
+<div class="ring" style="transform: scale(1.3); opacity: .55"></div><div class="ring" style="transform: scale(1.62); opacity: .25"></div>
+<div id="mic"><svg width="92" height="92" viewBox="0 0 48 48" fill="none" stroke="#141413" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="6" width="14" height="24" rx="7"/><path d="M10 23c0 7.7 6.3 14 14 14s14-6.3 14-14M24 37v6"/></svg></div>
+<div id="wave"></div>
+<script>
+const w = document.getElementById("wave"), N = 36; let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < N; i++) { const c = (i - (N - 1) / 2) / (N * 0.30), env = 0.18 + 0.82 * Math.exp(-c * c);
+  const h = 10 + 140 * env * (0.35 + 0.65 * rnd()); const d = document.createElement("i");
+  d.style.left = i * 13.4 + "px"; d.style.height = h + "px"; d.style.marginTop = -h / 2 + "px"; w.appendChild(d); }
+</script></body></html>
