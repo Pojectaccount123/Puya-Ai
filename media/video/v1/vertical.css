@@ -1,0 +1,133 @@
+/* Vertical (1080x1920) layout for Reels, Shorts and TikTok. Loaded after the base stylesheet; the timeline reads window.VERT. */
+html, body { width: 1080px; height: 1920px; }
+.label { font-size: 26px; }
+
+.topic { left: 60px; top: 170px; font-size: 96px; }
+.tsub { left: 64px; top: 292px; width: 920px; font-size: 38px; line-height: 1.3; }
+.tsub.claim { left: 64px; top: 288px; font-size: 46px; line-height: 1.2; }
+
+/* s1 chat */
+#chat { left: 60px; top: 390px; width: 960px; height: 1270px; border-radius: 36px; }
+#chat .bar { height: 76px; padding: 0 34px; }
+#chat .cd { width: 15px; height: 15px; }
+#chat .title { font-size: 24px; margin-left: 20px; }
+#thread { left: 44px; right: 44px; top: 112px; }
+#q1 { font-size: 46px; padding: 22px 36px 28px; max-width: 800px; border-radius: 32px 32px 8px 32px; }
+#q1g { font-size: 26px; }
+#a1wrap { margin-top: 34px; }
+#a1h { font-size: 28px; }
+.logo { width: 54px; height: 54px; font-size: 32px; }
+#thinking { font-size: 32px; }
+.sped { font-size: 17px; }
+#a1 { font-size: 35px; line-height: 1.6; margin-top: 16px; }
+#a1g { font-size: 22px; margin-top: 14px; line-height: 1.4; }
+#inbar { left: 34px; right: 34px; bottom: 30px; height: 104px; }
+#field { padding: 0 130px 0 44px; font-size: 38px; }
+#ph { font-size: 30px; left: 46px; top: 34px; }
+#icaret { height: 48px; }
+#send { right: 15px; top: 14px; width: 76px; height: 76px; }
+#enter { right: 112px; top: -92px; font-size: 28px; }
+
+/* s3 translation: stacked */
+.tcard { left: 60px !important; width: 960px; padding: 46px 50px; }
+#tL { top: 420px; height: 440px; }
+#tR { top: 990px; height: 560px; }
+.tcard .lang { font-size: 24px; margin-bottom: 26px; }
+.tcard .txt { font-size: 46px; line-height: 1.5; }
+.tcard .txt.en { font-size: 44px; }
+#tArrow { left: 485px; top: 905px; overflow: visible; }
+#tArrow path { transform: rotate(90deg); transform-origin: 55px 30px; }
+#s3src { left: 64px; top: 1590px; font-size: 24px; width: 940px; }
+.shim { font-size: 36px; top: 126px; }
+
+/* s4 math */
+#mq { left: 60px; top: 420px; width: 960px; padding: 44px 50px; }
+#mq .txt { font-size: 42px; line-height: 1.55; }
+#mq .gloss { font-size: 26px; margin-top: 20px; }
+#think { left: 70px; top: 960px; width: 940px; height: 330px; }
+#think .lab { font-size: 22px; }
+#mthink { font-size: 36px; top: 54px; }
+#steps { font-size: 33px; line-height: 1.7; }
+#ans { left: 70px; top: 1320px; }
+#ans .box { font-size: 110px; padding: 10px 44px 16px; }
+#ansl { font-size: 44px; }
+#ans .ok { font-size: 34px; }
+
+/* s5 cards: stacked */
+.qcard { left: 60px !important; width: 960px; top: auto; min-height: 0; padding: 26px 40px 28px; }
+#c0 { top: 400px; } #c1 { top: 800px; } #c2 { top: 1200px; }
+.qcard .tag { font-size: 21px; margin-bottom: 8px; }
+.qcard .q { font-size: 32px; margin-bottom: 10px; line-height: 1.35; }
+.qcard .a { font-size: 26px; line-height: 1.5; }
+.qcard .gloss { font-size: 19px; margin-top: 10px; line-height: 1.35; }
+
+/* s6 offline */
+#s6 svg { left: 440px; top: 560px; width: 200px; height: 200px; }
+#s6l1 { top: 830px; }
+#s6l2 { top: 960px; padding: 0 60px; }
+#s6 .h2 { font-size: 104px; }
+#s6l2.h2 { font-size: 56px; line-height: 1.2; }
+
+/* s7a other models */
+#bcard { left: 60px; top: 430px; width: 960px; padding: 44px 50px; }
+#bcard .who { font-size: 24px; }
+#bcard .txt { font-size: 35px; line-height: 1.55; }
+#guess { left: 60px; top: 1080px; width: 960px; flex-wrap: wrap; font-size: 34px; row-gap: 16px; }
+#guess .glab { width: 100%; font-size: 30px; margin-bottom: 4px; }
+.chip { font-size: 34px; padding: 10px 28px; }
+#bnote { left: 60px; top: 1280px; width: 940px; font-size: 32px; line-height: 1.4; }
+
+/* s7b letters */
+#sent { top: 440px; font-size: 76px; padding: 0 40px; }
+#sentg { top: 560px; font-size: 30px; }
+#bcount { left: 60px; top: 650px; font-size: 32px; }
+#bytes { left: 60px; top: 710px; width: 960px; height: 460px; }
+.byte { width: 90px; height: 60px; font-size: 22px; }
+#tcount { left: 60px; top: 1210px; font-size: 34px; }
+#toks { top: 1280px; flex-wrap: wrap; gap: 14px; padding: 0 50px; }
+.tok { font-size: 48px; padding: 10px 24px 14px; }
+
+/* s8 results: name above bar */
+.row { left: 60px; height: 130px; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+.row .nm { width: auto; font-size: 36px; margin-bottom: 10px; }
+.row .barw { width: 960px; height: 66px; }
+.row .bar { height: 66px; }
+.row .val { top: 14px; font-size: 34px; }
+#s8 .head { left: 60px; }
+#s8 .sub { left: 64px; top: 412px; width: 940px; font-size: 28px; line-height: 1.35; }
+#topicline { left: 64px; top: 1230px; width: 940px; font-size: 38px; line-height: 1.35; }
+#s8 .note { left: 64px; top: 1410px; width: 940px; font-size: 22px; }
+
+/* s9 architecture: top to bottom */
+.node { left: 160px !important; width: 760px !important; }
+.node .nt { font-size: 32px; }
+.node .nd { font-size: 21px; margin-top: 2px; }
+.node .mono { font-size: 22px; margin-top: 4px; }
+#nIn { top: 380px; height: 84px; flex-direction: row; gap: 18px; }
+#nIn .mm { font-size: 34px; }
+#nTok { top: 498px; height: 120px !important; }
+#nEmb { top: 652px; height: 130px !important; }
+#nDec { top: 816px; height: 184px !important; }
+#nOut { top: 1034px; height: 80px !important; }
+.mat { grid-template-rows: repeat(9, 5px); gap: 2px; width: 150px; margin-top: 6px; }
+.slabs { width: 700px; height: 64px; margin-top: 6px; }
+.slab { height: 64px; width: 13px; }
+.slegend { font-size: 19px; margin-top: 6px; }
+.arr { left: 539px !important; width: 2px !important; transform-origin: top center; }
+.arr::after { right: auto; left: -6px; top: auto; bottom: -2px; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 12px solid var(--ink); border-bottom: 0; }
+#r0 { top: 464px; height: 34px; } #r1 { top: 618px; height: 34px; } #r2 { top: 782px; height: 34px; } #r3 { top: 1000px; height: 34px; }
+#packet { left: 528px; top: 410px; }
+.pill { left: 160px !important; width: 760px; height: 110px; padding: 18px 30px; }
+#p0 { top: 1160px; } #p1 { top: 1284px; } #p2 { top: 1408px; }
+.pill .pt { font-size: 31px; } .pill .pd { font-size: 23px; }
+#s9foot { left: 164px; top: 1545px; font-size: 25px; width: 800px; }
+
+/* s10 end */
+#s10 .center { top: 560px; padding: 0 50px; }
+#s10 .logo { width: 130px; height: 130px; font-size: 78px; }
+#s10 .name { font-size: 104px; }
+#s10 .tag { font-size: 42px; line-height: 1.25; padding: 0 20px; }
+#s10 .meta { font-size: 28px; line-height: 1.4; }
+#s10 .url { font-size: 24px; }
+#fine { left: 60px; right: 60px; bottom: 360px; font-size: 20px; }

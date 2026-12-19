@@ -3,6 +3,13 @@
 (function () {
   const { clamp, lerp, E, prog, graphemes, $, css, splitWords } = K;
   const C = window.C;
+  // The same timeline drives the 1920x1080 film and the 1080x1920 vertical cut; only geometry differs.
+  const V = !!window.VERT;
+  const G = V
+    ? { W: 1080, H: 1920, tl: 60, tt: 170, tmax: 900, per: 9, bx: 100, by: 72, bw: 960, rowTop: i => 500 + i * 165, barMax: 720,
+        slabPitch: 28.6, PY: [422, 558, 717, 908, 1074], decTop: 846, decSpan: 120 }
+    : { W: 1920, H: 1080, tl: 160, tt: 50, tmax: 1500, per: 19, bx: 84, by: 64, bw: 1600, rowTop: i => 350 + i * 82, barMax: 1000,
+        slabPitch: 16.4, PX: [255, 570, 905, 1310, 1680] };
 
   const LEN = { s1: 16.0, s3: 13.3, s4: 7.8, s5: 7.8, s6: 4.0, s7a: 6.0, s7b: 8.6, s8: 8.8, s9: 9.6, s10: 8.2 };
   const S = {}; let acc = 0;
@@ -58,10 +65,10 @@
   const topicAt = (k, r) => {
     const el = $(`#${k} .topic`), sub = $(`#${k} .tsub`);
     if (!el._w) { el._w = el.offsetWidth; el._h = el.offsetHeight; }
-    const s0 = Math.min(2.0, 1500 / el._w);
+    const s0 = Math.min(2.0, G.tmax / el._w);
     const inP = prog(r, 0.0, 0.5, E.outExpo), m = prog(r, 0.8, 1.35, E.inOutCubic);
     const sc = lerp(s0, 1, m);
-    const x = lerp(960 - el._w * s0 / 2 - 160, 0, m), y = lerp(540 - el._h * s0 / 2 - 50, 0, m) + (1 - inP) * 50;
+    const x = lerp(G.W / 2 - el._w * s0 / 2 - G.tl, 0, m), y = lerp(G.H / 2 - el._h * s0 / 2 - G.tt, 0, m) + (1 - inP) * 50;
     css(el, { opacity: inP, transform: `translate(${x}px, ${y}px) scale(${sc})` });
     const sp = prog(r, 1.15, 1.6);
     css(sub, { opacity: sp, transform: `translateY(${(1 - sp) * 12}px)` });
@@ -145,10 +152,10 @@
   txt("#sent", C.tok.sentence); txt("#sentg", C.tok.gloss);
   const bytes = C.tok.base.map((h, i) => {
     const d = document.createElement("div"); d.className = "byte"; d.textContent = h;
-    const per = 19, col = i % per, row = Math.floor(i / per);
+    const per = G.per, col = i % per, row = Math.floor(i / per);
     const rowCount = Math.min(per, C.tok.base.length - row * per);
-    const x0 = (1600 - (rowCount * 84 - 8)) / 2;
-    d.style.left = x0 + col * 84 + "px"; d.style.top = row * 64 + "px";
+    const x0 = (G.bw - (rowCount * G.bx - 8)) / 2;
+    d.style.left = x0 + col * G.bx + "px"; d.style.top = row * G.by + "px";
     $("#bytes").appendChild(d); return d;
   });
   const toks = C.tok.ours.map(s => { const d = document.createElement("div"); d.className = "tok mm"; d.textContent = s.trim(); $("#toks").appendChild(d); return d; });
@@ -158,7 +165,7 @@
   const maxV = Math.max(...C.results.rows.map(r => r.v));
   const rows = C.results.rows.map((r, i) => {
     const d = document.createElement("div"); d.className = "row" + (r.ours ? " ours" : "");
-    d.style.top = 350 + i * 82 + "px";
+    d.style.top = G.rowTop(i) + "px";
     d.innerHTML = `<div class="nm"></div><div class="barw"><div class="bar"></div><div class="val"></div></div>`;
     d.querySelector(".nm").textContent = r.name;
     $("#rows").appendChild(d); d._r = r; return d;
@@ -170,12 +177,12 @@
   const matRows = Array.from({ length: 9 }, (_, i) => { const d = document.createElement("i"); if (i >= 6) d.className = "new"; $("#mat").appendChild(d); return d; });
   const slabs = Array.from({ length: 24 }, (_, i) => {
     const d = document.createElement("div"); d.className = "slab" + (i % 4 === 3 ? " att" : "");
-    d.style.left = 4 + i * 16.4 + "px"; $("#slabs").appendChild(d); return d;
+    d.style.left = 4 + i * G.slabPitch + "px"; $("#slabs").appendChild(d); return d;
   });
   const nodes = ["#nIn", "#nTok", "#nEmb", "#nDec", "#nOut"].map(s => $(s));
   const arrs = ["#r0", "#r1", "#r2", "#r3"].map(s => $(s));
   const pills = ["#p0", "#p1", "#p2"].map(s => $(s));
-  const PX = [255, 570, 905, 1310, 1680];       // the travelling token passes through the node centres
+  const PX = V ? G.PY : G.PX;       // the travelling token passes through the node centres
 
   // ---------- s10 ----------
   txt("#fine", C.fine);
@@ -322,7 +329,7 @@
       rows.forEach((d, i) => {
         const a = 0.9 + i * 0.2, g = prog(u, a, a + 1.0, E.outExpo);
         css(d, { opacity: prog(u, a, a + 0.3) });
-        const w = 1000 * (d._r.v / maxV) * g;
+        const w = G.barMax * (d._r.v / maxV) * g;
         css(d.querySelector(".bar"), { width: w + "px" });
         const val = d.querySelector(".val");
         val.textContent = (d._r.v * g).toFixed(2);
@@ -343,14 +350,15 @@
         const p = prog(r, 1.3 + i * 0.22, 1.9 + i * 0.22, E.outExpo), dim = i === 2 ? 0 : (i === 0 ? 0.3 : 0.55) * st1;
         css(n, { opacity: p * (1 - dim), transform: `translateY(${(1 - p) * 30}px)` });
       });
-      arrs.forEach((a, i) => css(a, { transform: `scaleX(${prog(r, 1.55 + i * 0.22, 1.85 + i * 0.22, E.inOutCubic)})` }));
+      arrs.forEach((a, i) => css(a, { transform: `${V ? "scaleY" : "scaleX"}(${prog(r, 1.55 + i * 0.22, 1.85 + i * 0.22, E.inOutCubic)})` }));
       // a token travels through the model
       const pk = prog(r, 2.9, 5.0, E.inOutCubic);
       const seg = pk * (PX.length - 1), k = Math.min(PX.length - 2, Math.floor(seg));
       const px = lerp(PX[k], PX[k + 1], seg - k), moving = r > 2.85 && r < 5.15;
-      css($("#packet"), { left: px - 12 + "px", opacity: moving ? 1 : 0 });
+      css($("#packet"), { [V ? "top" : "left"]: px - 12 + "px", opacity: moving ? 1 : 0 });
       slabs.forEach((d, i) => {
-        const near = moving ? Math.max(0, 1 - Math.abs((px - 1114) / 394 - i / 24) * 8) : 0;
+        const frac = V ? clamp((px - G.decTop) / G.decSpan) : (px - 1114) / 394;
+        const near = moving ? Math.max(0, 1 - Math.abs(frac - i / 24) * 8) : 0;
         const lit = Math.max(near, st2);
         css(d, { background: lit > 0.02 ? `rgba(180,35,42,${0.25 + 0.75 * lit})` : "" });
       });

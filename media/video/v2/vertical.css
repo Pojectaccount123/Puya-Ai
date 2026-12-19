@@ -1,0 +1,64 @@
+/* Vertical (1080x1920) layout for Reels, Shorts and TikTok. Loaded after the base stylesheet; the timeline reads window.VERT. */
+html, body { width: 1080px; height: 1920px; }
+#glow { background: radial-gradient(900px 700px at 50% 45%, rgba(240,180,76,.10), transparent 70%); }
+#grain { width: 1080px; height: 1920px; }
+
+/* the three steps sit in a row above the app */
+#steps { left: 40px; top: 150px; width: 1000px; display: flex; gap: 14px; }
+.step { flex: 1; height: 190px; padding-left: 0; padding-top: 72px; }
+.step .num { width: 54px; height: 54px; top: 0; font-size: 26px; }
+.step .k { font-size: 46px; }
+.step .d { font-size: 21px; margin-top: 10px; line-height: 1.35; }
+.step .chip { position: absolute; right: 0; top: 10px; margin: 0; vertical-align: 0; font-size: 14px; }
+
+#win { left: 40px; top: 400px; width: 1000px; height: 1180px; border-radius: 36px; }
+#win .tbar { height: 76px; padding: 0 32px; }
+#win .cd { width: 15px; height: 15px; }
+#win .title { font-size: 22px; }
+#win .chip2 { font-size: 19px; }
+#view { top: 76px; bottom: 170px; }
+#thread { left: 44px; right: 44px; top: 36px; }
+.bub { max-width: 860px; padding: 20px 30px 24px; }
+.vn .mini { width: 250px; }
+.ut { font-size: 40px; line-height: 1.45; }
+.ug { font-size: 23px; max-width: 860px; }
+.ab { margin-top: 32px; }
+.ah { font-size: 26px; height: 52px; }
+.av { width: 50px; height: 50px; font-size: 28px; }
+.at { font-size: 35px; line-height: 1.6; }
+.ag { font-size: 22px; }
+#ctrl { height: 170px; }
+#mic { left: 40px; top: 40px; width: 90px; height: 90px; }
+.ring2 { left: 40px; top: 40px; }
+#wave { left: 150px; top: 35px; }
+#status { right: 30px; top: 70px; font-size: 22px; width: 200px; }
+
+/* interlude */
+#i1a { top: 560px; font-size: 124px; }
+#i1b { top: 715px; font-size: 124px; padding: 0 40px; line-height: 1.04; }
+#i1c { top: 1030px; font-size: 28px; }
+
+/* pipeline: top to bottom */
+#pipeh { top: 190px; font-size: 76px; padding: 0 60px; line-height: 1.08; }
+#pipe .node { top: auto; left: 390px !important; width: 300px; }
+#n0 { top: 450px !important; } #n1 { top: 750px !important; } #n2 { top: 1050px !important; }
+#pipe .ring { width: 150px; height: 150px; }
+#pipe .k { margin-top: 20px; font-size: 40px; }
+#pipe .s { margin-top: 6px; font-size: 24px; }
+#track { left: 539px; top: 525px; width: 2px; height: 600px; }
+#pulse { top: auto; left: -7px; }
+#pipel { top: 1350px; font-size: 36px; padding: 0 60px; line-height: 1.3; }
+#pipel2 { top: 1470px; font-size: 27px; padding: 0 60px; line-height: 1.35; }
+
+/* offline */
+#off svg { left: 465px; top: 560px; width: 150px; height: 150px; }
+#offa { top: 770px; font-size: 92px; }
+#offb { top: 910px; font-size: 48px; padding: 0 60px; line-height: 1.2; }
+
+/* end */
+#endmark { top: 470px; }
+#endt { top: 590px; font-size: 96px; padding: 0 50px; }
+#ends { top: 940px; font-size: 27px; padding: 0 70px; line-height: 1.4; }
+#endp { top: 1130px; font-size: 32px; }
+#endu { top: 1195px; font-size: 24px; }
+#fine { left: 60px; right: 60px; bottom: 360px; font-size: 20px; }

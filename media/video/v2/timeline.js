@@ -172,7 +172,7 @@
       // a pulse runs along the line twice; each node lights as it passes
       const cyc = 2.6, r = t - (a + 1.6), k = Math.floor(r / cyc), u = r - k * cyc;
       const x = r >= 0 && k < 2 ? clamp(u / 2.0) : (r < 0 ? 0 : 1);
-      css($("#pulse"), { left: x * 830 - 8 + "px", opacity: r >= 0 && k < 2 && u < 2.2 ? 1 : 0 });
+      css($("#pulse"), { [window.VERT ? "top" : "left"]: x * (window.VERT ? 600 : 830) - 8 + "px", opacity: r >= 0 && k < 2 && u < 2.2 ? 1 : 0 });
       ["#n0", "#n1", "#n2"].forEach((n, i) => {
         const near = r >= 0 && k < 2 ? Math.max(0, 1 - Math.abs(x - i / 2) * 5) : 0;
         css($(n + " .ring"), { borderColor: near > 0.05 ? `rgba(240,180,76,${0.3 + 0.7 * near})` : "#2A2926",

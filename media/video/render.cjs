@@ -1,6 +1,6 @@
 // Render an HTML animation to MP4, frame by frame (deterministic: the page draws time t on request).
 // The page defines window.DURATION (seconds) and window.renderAt(t).
-// usage: node media/video/render.cjs page.html out.mp4 [--fps 30] [--audio track.wav] [--from 0 --to 10] [--scale 1]
+// usage: node media/video/render.cjs page.html out.mp4 [--fps 30] [--audio track.wav] [--from 0 --to 10] [--scale 1] [--size 1920x1080]
 const { chromium } = require("playwright");
 const { spawn } = require("node:child_process");
 const { resolve } = require("node:path");
@@ -10,7 +10,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const [page_, out] = args;
 const fps = Number(opt("--fps", 30)), audio = opt("--audio", null), scale = Number(opt("--scale", 1));
-const W = 1920, H = 1080;
+const [W, H] = opt("--size", "1920x1080").split("x").map(Number);
 
 (async () => {
   const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--font-render-hinting=none"] });
