@@ -1,3 +1,12 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <application>
+    <!-- ONNX Runtime starts a usage-telemetry uploader when the app opens.
+         MeiteiLon keeps everything on the phone, so it is removed. -->
+    <provider
+      android:name="ai.onnxruntime.TelemetryInitializer"
+      android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+      tools:node="remove" />
+  </application>
 </manifest>

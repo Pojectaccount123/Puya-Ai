@@ -120,7 +120,11 @@ private class Recorder {
 }
 
 class MeiteilonNativeModule : Module() {
-  private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
+  // ONNX Runtime reports usage telemetry by default; switch it off (the
+  // uploader that starts with the app is also removed in AndroidManifest.xml).
+  private val env: OrtEnvironment by lazy {
+    OrtEnvironment.getEnvironment().also { runCatching { it.setTelemetry(false) } }
+  }
   private val sessions = ConcurrentHashMap<Int, Held>()
   private val nextId = AtomicInteger(1)
   private val recorder = Recorder()

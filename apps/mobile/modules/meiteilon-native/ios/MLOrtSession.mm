@@ -7,8 +7,14 @@
 #include "onnxruntime_cxx_api.h"
 
 static Ort::Env &SharedEnv() {
-  static Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "meiteilon");
-  return env;
+  // ONNX Runtime reports usage telemetry by default; MeiteiLon keeps
+  // everything on the phone, so it is switched off as soon as the env exists.
+  static Ort::Env *env = [] {
+    auto *e = new Ort::Env(ORT_LOGGING_LEVEL_WARNING, "meiteilon");
+    try { e->DisableTelemetryEvents(); } catch (...) {}
+    return e;
+  }();
+  return *env;
 }
 
 static NSError *MakeError(const char *message) {
