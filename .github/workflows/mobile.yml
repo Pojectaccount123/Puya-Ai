@@ -37,10 +37,11 @@ jobs:
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
       - run: cp android/app/build/outputs/apk/release/app-release.apk MeiteiLon-android-arm64.apk
-      - uses: actions/upload-artifact@v4
+      # archive: false publishes the file itself, so a phone can install it without unzipping
+      - uses: actions/upload-artifact@v7
         with:
-          name: MeiteiLon-android
           path: apps/mobile/MeiteiLon-android-arm64.apk
+          archive: false
           if-no-files-found: error
 
   ios:
@@ -76,8 +77,9 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/MeiteiLon.app Payload/
           zip -qry MeiteiLon-ios-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      # archive: false publishes the file itself, so a phone can install it without unzipping
+      - uses: actions/upload-artifact@v7
         with:
-          name: MeiteiLon-ios-unsigned
           path: apps/mobile/MeiteiLon-ios-unsigned.ipa
+          archive: false
           if-no-files-found: error
