@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "Mayek"; src: url("../../fonts/NotoSansMeeteiMayek.ttf"); }
+:root { --paper: #F4F1EA; --ink: #141414; --grey: #6F6A62; --line: #DDD7CB; --red: #B4232A; --teal: #1F4E5F; --card: #FFFFFF; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink);
+  font-family: "Inter", sans-serif; -webkit-font-smoothing: antialiased; }
+.mm { font-family: "Mayek", "Inter", sans-serif; }
+.scene { position: absolute; inset: 0; visibility: hidden; }
+.label { font-size: 22px; letter-spacing: .14em; text-transform: uppercase; color: var(--grey); font-weight: 500; }
+.gloss { font-size: 22px; color: var(--grey); line-height: 1.45; font-style: italic; }
+.gloss b { font-style: normal; font-weight: 600; letter-spacing: .08em; font-size: 15px; margin-right: 10px; color: #9b958b; }
+.mask { overflow: hidden; display: block; padding-bottom: .08em; }
+.mask > span { display: inline-block; }
+.w { display: inline; }
+.logo { width: 46px; height: 46px; border-radius: 50%; background: var(--red); color: #fff; display: inline-flex;
+  align-items: center; justify-content: center; font-family: "Mayek"; font-size: 28px; line-height: 1; padding-bottom: 3px; }
+
+/* S1 chat */
+#chat { position: absolute; left: 260px; top: 120px; width: 1400px; height: 850px; background: var(--card);
+  border-radius: 34px; box-shadow: 0 40px 120px rgba(60, 45, 20, .10), 0 2px 0 rgba(0,0,0,.03); padding: 64px 76px; }
+#chat .bar { position: absolute; top: 0; left: 0; right: 0; height: 66px; border-bottom: 1px solid #EEE9DF;
+  display: flex; align-items: center; padding: 0 30px; gap: 10px; }
+#chat .dot { width: 13px; height: 13px; border-radius: 50%; background: #E4DED3; }
+#chat .title { margin-left: 18px; font-size: 19px; color: var(--grey); font-weight: 500; }
+#q1 { margin-top: 64px; margin-left: auto; max-width: 860px; background: var(--ink); color: #fff; border-radius: 30px 30px 8px 30px;
+  padding: 24px 34px 26px; font-size: 38px; line-height: 1.45; width: fit-content; }
+#q1g { text-align: right; margin-top: 12px; }
+#a1h { display: flex; align-items: center; gap: 16px; margin-top: 36px; font-weight: 600; font-size: 23px; }
+#a1 { margin-top: 18px; font-size: 30px; line-height: 1.62; max-width: 1240px; }
+#a1g { margin-top: 16px; max-width: 1240px; font-size: 20px; }
+#caret { display: inline-block; width: 3px; height: 1.05em; background: #fff; vertical-align: -0.15em; margin-left: 3px; }
+#s1tag { position: absolute; left: 260px; top: 66px; }
+
+/* S2 kinetic */
+#s2 .big { position: absolute; left: 0; right: 0; text-align: center; font-family: "Inter Display", "Inter"; font-weight: 600;
+  font-size: 96px; letter-spacing: -0.03em; }
+#s2l1 { top: 380px; } #s2l2 { top: 510px; }
+.red { color: var(--red); }
+
+/* S3 translation */
+#s3 .head { position: absolute; left: 160px; top: 120px; }
+#s3 h2, .h2 { font-family: "Inter Display", "Inter"; font-weight: 600; font-size: 64px; letter-spacing: -0.025em; }
+.tcard { position: absolute; top: 300px; width: 700px; height: 440px; background: var(--card); border-radius: 30px;
+  box-shadow: 0 30px 90px rgba(60,45,20,.08); padding: 46px 50px; }
+#tL { left: 160px; } #tR { left: 1060px; }
+.tcard .lang { font-size: 20px; letter-spacing: .14em; text-transform: uppercase; color: var(--grey); font-weight: 600; margin-bottom: 26px; }
+.tcard .txt { font-size: 40px; line-height: 1.5; }
+.tcard .txt.en { font-size: 38px; }
+#tArrow { position: absolute; left: 905px; top: 488px; width: 110px; height: 60px; }
+#s3src { position: absolute; left: 160px; top: 790px; font-size: 20px; color: var(--grey); }
+
+/* S4 math */
+#s4 .head { position: absolute; left: 160px; top: 110px; }
+#mq { position: absolute; left: 160px; top: 250px; width: 1600px; background: var(--card); border-radius: 30px; padding: 44px 50px;
+  box-shadow: 0 30px 90px rgba(60,45,20,.08); }
+#mq .txt { font-size: 33px; line-height: 1.6; }
+#mq .gloss { margin-top: 18px; font-size: 20px; }
+#think { position: absolute; left: 210px; top: 560px; width: 1500px; height: 240px; overflow: hidden; }
+#think .lab { font-size: 18px; letter-spacing: .14em; text-transform: uppercase; color: var(--grey); font-weight: 600; margin-bottom: 18px; }
+#steps { font-family: "JetBrains Mono", monospace; font-size: 38px; line-height: 1.75; color: #4b463f; white-space: pre-wrap; }
+#ans { position: absolute; left: 210px; top: 830px; display: flex; align-items: center; gap: 26px; }
+#ans .box { border: 3px solid var(--ink); border-radius: 22px; padding: 8px 40px 12px; font-size: 84px; font-weight: 600;
+  font-family: "Inter Display"; display: flex; align-items: baseline; gap: 22px; }
+#ansl { font-size: 36px; color: var(--grey); font-weight: 500; }
+#ans .ok { display: flex; align-items: center; gap: 12px; font-size: 30px; color: #2f7a46; font-weight: 600; }
+
+/* S5 cards */
+#s5 .head { position: absolute; left: 160px; top: 110px; }
+.qcard { position: absolute; top: 250px; width: 500px; min-height: 560px; background: var(--card); border-radius: 30px; padding: 40px 40px;
+  box-shadow: 0 30px 90px rgba(60,45,20,.08); }
+.qcard .tag { font-size: 17px; letter-spacing: .14em; text-transform: uppercase; color: var(--red); font-weight: 600; margin-bottom: 18px; }
+.qcard .q { font-size: 31px; line-height: 1.45; font-weight: 600; margin-bottom: 20px; }
+.qcard .a { font-size: 24px; line-height: 1.58; color: #2a2723; }
+.qcard .gloss { font-size: 17px; margin-top: 16px; }
+#c0 { left: 160px; } #c1 { left: 710px; } #c2 { left: 1260px; }
+
+/* S6 offline */
+#s6 svg { position: absolute; left: 860px; top: 250px; width: 200px; height: 200px; }
+#s6l1 { position: absolute; top: 500px; left: 0; right: 0; text-align: center; }
+#s6l2 { position: absolute; top: 610px; left: 0; right: 0; text-align: center; color: var(--grey); }
+#s6 .h2 { font-size: 88px; }
+#s6l2.h2 { font-size: 52px; font-weight: 500; }
+
+/* S7 problem */
+#s7a .head { position: absolute; left: 160px; top: 130px; width: 1600px; }
+#bcard { position: absolute; left: 160px; top: 330px; width: 1600px; background: #ECE8DF; border-radius: 30px; padding: 44px 54px; }
+#bcard .who { font-size: 20px; color: var(--grey); margin-bottom: 18px; font-weight: 600; letter-spacing: .02em; }
+#bcard .txt { font-size: 32px; line-height: 1.6; color: #5a554d; }
+#bcard .txt em { font-style: normal; color: var(--red); font-weight: 600; }
+#guess { position: absolute; left: 160px; top: 690px; display: flex; align-items: center; gap: 16px; font-size: 26px; }
+#guess .glab { color: var(--grey); margin-right: 8px; }
+.chip { border: 2px solid var(--ink); border-radius: 999px; padding: 8px 24px; font-weight: 600; text-decoration: line-through;
+  text-decoration-color: var(--red); text-decoration-thickness: 3px; display: inline-block; }
+#bnote { position: absolute; left: 160px; top: 790px; font-size: 30px; font-weight: 600; }
+#s7b .head { position: absolute; left: 160px; top: 120px; }
+#sent { position: absolute; left: 0; right: 0; top: 270px; text-align: center; font-size: 96px; }
+#sentg { position: absolute; left: 0; right: 0; top: 410px; text-align: center; }
+#bytes { position: absolute; left: 160px; top: 530px; width: 1600px; height: 220px; }
+.byte { position: absolute; width: 76px; height: 54px; border-radius: 9px; border: 1.5px solid #a9a295;
+  background: repeating-linear-gradient(45deg, #ECE7DC 0 6px, #E2DCCF 6px 12px); font-family: "JetBrains Mono"; font-size: 16px;
+  color: #6f6a62; display: flex; align-items: center; justify-content: center; }
+#bcount, #tcount { position: absolute; left: 160px; font-size: 28px; font-weight: 600; }
+#bcount { top: 480px; color: #7d776d; } #tcount { top: 790px; color: var(--red); }
+#toks { position: absolute; left: 0; right: 0; top: 840px; display: flex; justify-content: center; gap: 18px; }
+.tok { border: 2.5px solid var(--red); background: #FBEFEF; border-radius: 16px; padding: 10px 24px 14px; font-size: 52px; }
+
+/* S8 results */
+#s8 .head { position: absolute; left: 160px; top: 110px; width: 1600px; }
+#s8 .sub { position: absolute; left: 160px; top: 270px; font-size: 26px; color: var(--grey); }
+.row { position: absolute; left: 160px; height: 70px; display: flex; align-items: center; }
+.row .nm { width: 460px; font-size: 28px; font-weight: 500; }
+.row .barw { position: relative; width: 1000px; height: 52px; }
+.row .bar { position: absolute; left: 0; top: 0; height: 52px; border-radius: 10px; background: #CFC8BA; }
+.row.ours .bar { background: var(--red); }
+.row.ours .nm { font-weight: 700; }
+.row .val { position: absolute; top: 9px; font-size: 26px; font-weight: 600; font-family: "Inter Display"; }
+#s8 .note { position: absolute; left: 160px; top: 880px; width: 1600px; font-size: 18px; line-height: 1.5; color: var(--grey); }
+#topic { position: absolute; left: 160px; top: 760px; font-size: 26px; }
+#topic b { color: var(--red); }
+
+/* S9 how */
+#s9 .head { position: absolute; left: 160px; top: 120px; }
+.step { position: absolute; top: 360px; width: 500px; }
+.step .n { font-family: "Inter Display"; font-weight: 600; font-size: 104px; letter-spacing: -0.03em; color: var(--ink); }
+.step .n small { font-size: 52px; }
+.step .d { font-size: 28px; line-height: 1.45; color: #3c3833; margin-top: 10px; }
+.step .k { font-size: 18px; letter-spacing: .14em; text-transform: uppercase; color: var(--red); font-weight: 600; margin-bottom: 12px; }
+#st0 { left: 160px; } #st1 { left: 710px; } #st2 { left: 1260px; }
+#s9base { position: absolute; left: 160px; top: 760px; font-size: 26px; color: var(--grey); }
+#s9line { position: absolute; left: 160px; top: 330px; height: 2px; background: var(--line); width: 1600px; transform-origin: left; }
+
+/* S10 end */
+#s10 .center { position: absolute; left: 0; right: 0; top: 330px; text-align: center; }
+#s10 .logo { width: 110px; height: 110px; font-size: 66px; padding-bottom: 6px; }
+#s10 .name { font-family: "Inter Display"; font-weight: 700; font-size: 120px; letter-spacing: -0.035em; margin-top: 30px; }
+#s10 .tag { font-size: 40px; color: #3c3833; margin-top: 8px; }
+#s10 .meta { font-size: 26px; color: var(--grey); margin-top: 44px; letter-spacing: .02em; }
+#s10 .url { font-size: 26px; margin-top: 14px; font-family: "JetBrains Mono"; color: var(--ink); }
+#fine { position: absolute; left: 160px; right: 160px; bottom: 46px; text-align: center; font-size: 16px; color: #9a948a; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<section class="scene" id="s1">
+  <div class="label" id="s1tag">Asked in Meitei Mayek</div>
+  <div id="chat">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">MeiteiLon · on this computer</span></div>
+    <div id="q1" class="mm"><span id="q1t"></span><span id="caret"></span></div>
+    <div id="q1g" class="gloss"></div>
+    <div id="a1h"><span class="logo">ꯃ</span>MeiteiLon</div>
+    <div id="a1" class="mm"></div>
+    <div id="a1g" class="gloss"></div>
+  </div>
+</section>
+
+<section class="scene" id="s2">
+  <div class="big" id="s2l1"><span class="mask"><span>Ask in Meitei Mayek.</span></span></div>
+  <div class="big" id="s2l2"><span class="mask"><span>It answers in <span class="red">Meitei Mayek</span>.</span></span></div>
+</section>
+
+<section class="scene" id="s3">
+  <div class="head"><div class="label">Translation</div><h2 style="margin-top:14px">English and Manipuri, both ways.</h2></div>
+  <div class="tcard" id="tL"><div class="lang" id="tLlang">English</div><div class="txt en" id="tLtxt"></div></div>
+  <svg id="tArrow" viewBox="0 0 110 60"><path d="M6 30 H96 M76 10 L98 30 L76 50" stroke="#141414" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="tcard" id="tR"><div class="lang" id="tRlang">Meitei Mayek</div><div class="txt mm" id="tRtxt"></div></div>
+  <div id="s3src"></div>
+</section>
+
+<section class="scene" id="s4">
+  <div class="head"><div class="label">Maths</div><h2 class="h2" style="margin-top:14px">Works it out, step by step.</h2></div>
+  <div id="mq"><div class="txt mm" id="mqt"></div><div class="gloss" id="mqg"></div></div>
+  <div id="think"><div class="lab">Working</div><div id="steps"></div></div>
+  <div id="ans"><div class="box"><span class="mm" id="ansv"></span><span id="ansl"></span></div><div class="ok"><svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="16" fill="#2f7a46"/><path d="M9 17.5 L15 23 L25.5 11.5" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="anst">Correct</span></div></div>
+</section>
+
+<section class="scene" id="s5">
+  <div class="head"><div class="label">Everyday questions</div><h2 class="h2" style="margin-top:14px">School, work, family.</h2></div>
+  <div class="qcard" id="c0"><div class="tag"></div><div class="q mm"></div><div class="a mm"></div><div class="gloss"></div></div>
+  <div class="qcard" id="c1"><div class="tag"></div><div class="q mm"></div><div class="a mm"></div><div class="gloss"></div></div>
+  <div class="qcard" id="c2"><div class="tag"></div><div class="q mm"></div><div class="a mm"></div><div class="gloss"></div></div>
+</section>
+
+<section class="scene" id="s6">
+  <svg viewBox="0 0 200 200">
+    <g fill="none" stroke="#141414" stroke-width="12" stroke-linecap="round">
+      <path id="wf3" d="M22 82 Q100 10 178 82"/>
+      <path id="wf2" d="M48 110 Q100 62 152 110"/>
+      <path id="wf1" d="M74 138 Q100 114 126 138"/>
+    </g>
+    <circle cx="100" cy="166" r="11" fill="#141414"/>
+    <line id="wslash" x1="34" y1="30" x2="170" y2="182" stroke="#B4232A" stroke-width="13" stroke-linecap="round"/>
+  </svg>
+  <div class="h2" id="s6l1"><span class="mask"><span>No internet.</span></span></div>
+  <div class="h2" id="s6l2"><span class="mask"><span>It runs on your own computer.</span></span></div>
+</section>
+
+<section class="scene" id="s7a">
+  <div class="head"><div class="label">Meanwhile</div><h2 class="h2" style="margin-top:14px">Ask a general model of the same size.</h2></div>
+  <div id="bcard"><div class="who" id="bwho"></div><div class="txt" id="btxt"></div></div>
+  <div id="guess"><span class="glab">Its guesses for our script:</span></div>
+  <div id="bnote"></div>
+</section>
+
+<section class="scene" id="s7b">
+  <div class="head"><div class="label">Why</div><h2 class="h2" style="margin-top:14px">Most models can't even see the letters.</h2></div>
+  <div id="sent" class="mm"></div>
+  <div id="sentg" class="gloss"></div>
+  <div id="bcount"></div>
+  <div id="bytes"></div>
+  <div id="tcount"></div>
+  <div id="toks"></div>
+</section>
+
+<section class="scene" id="s8">
+  <div class="head"><div class="label">Results</div><h2 class="h2" style="margin-top:14px">The strongest open Meitei Mayek LLM we tested.</h2></div>
+  <div class="sub">Prediction error on Meitei Mayek text it has never seen · lower is better</div>
+  <div id="rows"></div>
+  <div id="topic"></div>
+  <div class="note" id="s8note"></div>
+</section>
+
+<section class="scene" id="s9">
+  <div class="head"><div class="label">How it was made</div><h2 class="h2" style="margin-top:14px">Rebuilt around the script.</h2></div>
+  <div id="s9line"></div>
+  <div class="step" id="st0"><div class="k">Vocabulary</div><div class="n">16,384</div><div class="d">new Meitei Mayek words and pieces, so a word is one or two tokens instead of seventeen.</div></div>
+  <div class="step" id="st1"><div class="k">Reading</div><div class="n">200<small> M</small></div><div class="d">tokens of Meitei Mayek, translations, English and maths read during training.</div></div>
+  <div class="step" id="st2"><div class="k">Teaching</div><div class="n">88<small> K</small></div><div class="d">examples of conversation, translation and worked maths problems.</div></div>
+  <div id="s9base">Built on Qwen3.5-2B · trained on one GPU in about ten hours</div>
+</section>
+
+<section class="scene" id="s10">
+  <div class="center">
+    <span class="logo">ꯃ</span>
+    <div class="name">MeiteiLon LLM</div>
+    <div class="tag">A 2B open-weights model for Meitei Mayek.</div>
+    <div class="meta">Open weights · Runs on your computer · No internet needed</div>
+    <div class="url">github.com/chingkheinganba231005/Meitei-Mayek-LLM</div>
+  </div>
+  <div id="fine"></div>
+</section>
+
+</div>
+<script src="../engine.js"></script>
+<script src="content.js"></script>
+<script src="timeline.js"></script>
+</body>
+</html>

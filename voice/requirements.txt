@@ -1,0 +1,15 @@
+torch
+transformers>=5.27
+accelerate
+huggingface_hub
+numpy
+scipy
+soundfile
+onnxruntime>=1.17
+gradio>=6.0
+# MeiteiLon STT: speech recognition (Meitei Mayek output, character language model)
+meiteilon-stt @ git+https://github.com/chingkheinganba231005/Meiteilon-STT
+rapidfuzz
+pyarrow
+# MeiteiLon TTS: install its package separately, without its training dependencies:
+#   pip install --no-deps git+https://github.com/chingkheinganba231005/Manipuri-TTS

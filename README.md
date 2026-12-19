@@ -1,96 +1,212 @@
-# Meitei Mayek LLM
+<div align="center">
 
-The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reasoning language model for Manipuri
-(Meiteilon), built so that most of the work runs on CPU and the GPU stages are short and turnkey.
+# MeiteiLon LLM
 
-> Status: active development. Measured results are in [`results/`](results/) and the critical review
-> of the original plan is in [`docs/PLAN_REVIEW.md`](docs/PLAN_REVIEW.md).
+**A 2B open-weights language model for Meitei Mayek · ꯃꯩꯇꯩ ꯃꯌꯦꯛ**
 
-## Key findings so far
+[Model](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-sft) ·
+[Voice assistant](#voice-assistant) ·
+[Results](#results) ·
+[How it was built](#how-it-was-built) ·
+[Technical details](docs/DETAILS.md)
 
-* **Every mainstream open tokenizer falls back to raw bytes on Mayek.** Qwen3/3.5/4, gpt‑oss,
-  Mistral‑3, SmolLM3, Granite and OLMo spend 15-17 tokens per word on held-out Mayek, about 3
-  tokens per character. The only open model with native Mayek tokens is **Sarvam‑30B/105B**
-  (2.0-2.3 tokens/word).
-  Details: [`results/fertility_base_tokenizers.md`](results/fertility_base_tokenizers.md).
-* **Our Mayek vocabulary extension fixes this without touching other languages.** We append
-  continued‑BPE merges to Qwen3.5's tokenizer, learned with human-written Mayek upweighted 12x.
-  With **16K new tokens**, held-out text takes **1.62-1.74 tokens/word**: SMOL 1.65, FLORES+ 1.74,
-  web Mayek 1.62. From 8K new tokens on it beats Sarvam's native vocabulary on every test set.
-  English, code, Hindi, Bengali and Chinese tokenize exactly as before, and special‑token ids are
-  unchanged.
-  Details: [`results/fertility_extended.md`](results/fertility_extended.md).
-* **The extension helps before any training.** With mean‑initialised new embeddings, Qwen3.5‑0.8B
-  goes from 2.07 to 1.54 bits per byte on held‑out web Mayek (SMOL: 2.19 to 1.46) while reading 10x
-  fewer tokens. Details: [`results/bench_lm_bpb.jsonl`](results/bench_lm_bpb.jsonl).
-* **Mayek text written directly by people is scarce.** After cleaning there are 14M characters of
-  web Mayek and 10M of professional translations (BPCC), against 395M characters of Bengali‑script
-  Manipuri. A syllable‑aware **Bengali→Mayek transliterator** (`mayek/translit.py`) with
-  legacy‑font repair is therefore a core component. It handles lonsum codas, onset clusters and
-  the NUNG/NGOU‑LONSUM rule.
-* **Spelling conventions differ, and we measured them.** Against the expert FLORES+ `mni_Mtei`
-  transliteration, the transliterator reaches **3.6% CER** with its rules alone. Professional
-  translators writing directly in Mayek (BPCC, SMOL, FLORES+ dev) share a different, consistent
-  convention, for example dropping the final -ꯥ (ꯑꯃ, ꯍꯥꯏꯅ). Web Mayek is mixed and often matches
-  naive Bengali conversion. Corpus v3 reranks spellings with a lexicon built from professional
-  translations: **SMOL round trip 0.6% CER**, FLORES+ 4.6%.
-  Details: [`docs/DATA_CARD.md`](docs/DATA_CARD.md) §1.1.
-* **Transliterated text is what makes scarce native data usable.** In small from-scratch models
-  with only 0.5M native tokens, training on native text alone overfits: held-out native reaches
-  1.08 bits/byte and SMOL 1.52. Mixing in transliterated text brings these to 0.72 and 0.92.
-  Native data is therefore capped at about 4 epochs, and transliterated text fills the budget.
-  Details: `trackb/`, [`results/trackb_ablations.md`](results/trackb_ablations.md).
-* **A 27M-parameter model trained here on CPU already models Mayek far better than Qwen3.5‑0.8B.**
-  Mayek TinyLM (d=384, 8 layers, 50M tokens on corpus v3) reaches 0.80 bits/byte on gold FLORES+,
-  0.77 on IN22‑Gen and 0.82 on SMOL, against 1.92–2.42 for Qwen3.5‑0.8B‑Base on the same text. It
-  loads as a standard `Qwen3ForCausalLM` and serves as the data scorer and the baseline the large
-  model must beat. Details: [`results/tinylm_final.md`](results/tinylm_final.md).
-* **MayekBench v0** uses FLORES+ `mni_Mtei` (gold), SMOL (gold), IN22‑Gen and IN22‑Conv (gold),
-  the BPCC held-out pairs, SIB‑200 (gold where FLORES+ covers it), XorQA‑In and GSM8K translated
-  with IndicTrans2 (1,142 problems). The training data has no 8‑gram overlap with any of them
-  (17 IN22 items whose English is also in BPCC train are left out).
-  Details: [`docs/DATA_CARD.md`](docs/DATA_CARD.md).
+</div>
 
-## Pipeline
+MeiteiLon reads and writes Manipuri in its own script. Ask it something in Meitei Mayek and it
+answers in Meitei Mayek. Give it English and it translates; give it a word problem and it works
+through it step by step. It runs on your own computer, with no internet connection and no account.
 
-| step | where | script |
-|---|---|---|
-| corpus (clean, repair, transliterate, dedup, decontaminate, split) | CPU | `data_pipeline/build_corpus.py` |
-| tokenizer extension + fertility | CPU | `tokenizer/extend.py`, `tokenizer/fertility.py` |
-| small from‑scratch models and ablations, final TinyLM, export to `transformers` | CPU | `trackb/` (`run_ablations.sh`, `run_final.sh`, `export_hf.py`) |
-| extended‑embedding model init | CPU | `training/extend_model.py` |
-| pre‑tokenized CPT mixture (+ English/math replay) | CPU | `training/pretokenize.py` |
-| parallel data (BPCC, decontaminated) | CPU | `data_pipeline/build_parallel.py` |
-| SFT mixture / Mayek math set | CPU (IndicTrans2 1B translation) | `data_pipeline/build_sft.py`, `data_pipeline/build_math.py`, `data_pipeline/translate_it2.py` |
-| embeddings‑only stage, full CPT | GPU | `training/cpt.py` |
-| SFT, GRPO with verifiable rewards | GPU | `training/sft.py`, `training/grpo.py` |
-| evaluation | CPU/GPU | `bench/lm_bpb.py`, `bench/run_bench.py` |
-| all GPU stages, one click each | Colab | [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/mayek_gpu_pipeline.ipynb) |
+<p align="center"><img src="docs/figures/architecture.png" alt="MeiteiLon architecture: corpus, vocabulary, three training stages and the voice assistant" width="100%"></p>
 
-Every GPU script has been run end to end on CPU with a tiny model of the same architecture
-(Qwen3.5 hybrid Gated DeltaNet), including checkpoint resume.
+## Why
 
-## Repository layout
+Most language models were not built with Meitei Mayek in mind. Their vocabularies have no Meitei
+Mayek tokens, so every letter falls apart into raw bytes, about 17 pieces for a single word, and
+they have read very little text in the script. MeiteiLon starts from a strong open model,
+Qwen3.5-2B, and rebuilds it around the script: its own vocabulary, a large Meitei Mayek corpus,
+and instruction tuning in Manipuri.
 
-| path | contents |
-|---|---|
-| `mayek/` | Unicode utilities, normalization, script purity, Bengali→Mayek transliterator |
-| `data_pipeline/` | download, cleaning, deduplication, decontamination, tagged corpus build |
-| `tokenizer/` | fertility measurement, Mayek vocabulary extension, embedding initialization |
-| `trackb/` | small from‑scratch Mayek language models (CPU‑trainable): ablations, the final TinyLM, export to a standard Qwen3 model |
-| `bench/` | MayekBench: script, language modelling, comprehension, math, perturbation tests |
-| `training/` | GPU stages: continued pretraining, SFT, GRPO with verifiers |
-| `notebooks/` | one‑click Colab notebooks for the GPU stages |
-| `docs/` | plan review, data card, results log |
+## Highlights
+
+- **The strongest open Meitei Mayek LLM we tested.** It predicts held-out Meitei Mayek text better
+  than any other Manipuri LLM we could run, and understands it far better when sorting text by
+  topic ([results](#results)).
+- **A vocabulary made for the script.** 16,384 Meitei Mayek tokens bring a word from 17.4 pieces
+  down to 1.7. Ten times less to read and write, and English, code and other languages tokenize
+  exactly as before.
+- **409 million characters of Meitei Mayek.** Text written in Meitei Mayek, plus 395 million
+  characters converted from Bengali-script Manipuri by a transliterator that follows professional
+  spelling.
+- **One model, several jobs.** Conversation, English ↔ Manipuri translation, topic
+  classification and step-by-step math, in one set of weights.
+- **Talk to it.** With [MeiteiLon STT](https://github.com/chingkheinganba231005/Meiteilon-STT) and
+  [MeiteiLon TTS](https://github.com/chingkheinganba231005/Manipuri-TTS) it becomes a voice
+  assistant that listens and speaks Manipuri, in Meitei Mayek from end to end.
+- **Open.** Weights, training code, data recipe and benchmark.
 
 ## Quick start
 
 ```bash
-pip install -r requirements.txt
-python -c "from mayek.translit import beng_to_mayek; print(beng_to_mayek('মণিপুরগী লৈবাক'))"
-# -> ꯃꯅꯤꯄꯨꯔꯒꯤ ꯂꯩꯕꯥꯛ
+pip install "transformers>=5.27" torch accelerate
 ```
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+repo = "Chingkheinganba/qwen3.5-2b-mayek16k-sft"
+tok = AutoTokenizer.from_pretrained(repo)
+model = AutoModelForCausalLM.from_pretrained(repo, dtype="bfloat16", device_map="auto")
+
+question = "ꯃꯍꯩ-ꯃꯁꯤꯡ ꯇꯝꯕ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?"   # "Why is education important?"
+messages = [{"role": "user", "content": question}]
+prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+ids = tok(prompt, return_tensors="pt", add_special_tokens=False).to(model.device)
+out = model.generate(**ids, max_new_tokens=200, do_sample=False, repetition_penalty=1.1)
+print(tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True))
+```
+
+* **Translation:** ask in plain words, for example
+  `Translate the following English text into Manipuri (Meetei Mayek). Output only the translation.`
+  followed by the text.
+* **Math:** use `enable_thinking=True`; the model reasons step by step and puts the final answer in
+  `\boxed{}`.
+* **Hardware:** 3.8 GB of weights in bf16. On a 4-core laptop CPU it writes about 6 tokens a
+  second; any recent GPU makes it instant. On a GPU, `pip install flash-linear-attention causal-conv1d`
+  speeds up the model's linear-attention layers.
+
+## Voice assistant
+
+Speak Manipuri, hear Manipuri back. Three models, all running on your machine:
+
+```
+your voice ─▶ MeiteiLon STT ─▶ Meitei Mayek text ─▶ MeiteiLon-2B ─▶ answer ─▶ MeiteiLon TTS ─▶ speech
+```
+
+```bash
+pip install -r voice/requirements.txt
+pip install --no-deps git+https://github.com/chingkheinganba231005/Manipuri-TTS   # its text frontend
+
+python -m voice.app                                     # in the browser, with your microphone
+python -m voice.assistant --wav question.wav --out answer.wav
+python -m voice.assistant --chat                        # several turns in a row
+```
+
+The three models download on first use (about 6 GB). Recognition takes a second or two and the
+answer is spoken in a female or male voice (`--voice F` or `M`). For live conversation a GPU is
+recommended; on a CPU the spoken answer takes longer than it lasts.
+
+## Results
+
+MayekBench, held-out test sets only, December 2026. Every system is scored by the same code on
+the same sentences ([`bench/`](bench/), raw numbers in [`results/`](results/)).
+
+**Meitei Mayek text.** Bits per byte on held-out text: how well a model predicts real Meitei
+Mayek, comparable across vocabularies. Lower is better.
+
+| model | parameters | FLORES+ | SMOL | web text |
+|---|---:|---:|---:|---:|
+| **MeiteiLon-2B-Base** | 1.9 B | **0.874** | **0.936** | **0.633** |
+| MeiteiLon-2B (chat) | 1.9 B | 0.900 | 0.993 | 0.685 |
+| ManipuriGPT-135M | 0.1 B | 0.990 | 0.984 | 0.779 |
+| manipuri-qwen3b-ft | 3.1 B | 1.064 | 1.133 | 1.091 |
+| Qwen3.5-2B-Base, the starting point | 1.9 B | 1.896 | 2.120 | 1.811 |
+
+**Understanding and translation.** Topic accuracy on SIB-200 (7 topics; always guessing the most
+common one scores 0.25) and chrF on FLORES+ devtest.
+
+| model | topic accuracy | English → Meitei Mayek | Meitei Mayek → English |
+|---|---:|---:|---:|
+| **MeiteiLon-2B** | **0.65** (base) · 0.50 (chat) | **24.6** | **33.8** |
+| ManipuriGPT-135M | 0.16 | 7.2 | 3.8 |
+| manipuri-qwen3b-ft | 0.17 | 0.2 | 7.5 |
+
+**Math.** 24.6 % of 1,142 GSM8K test problems asked in Meitei Mayek, solved with step-by-step
+reasoning.
+
+<sub>Open models we could run on Meitei Mayek: ManipuriGPT-135M-Base (nanskong),
+manipuri-qwen3b-ft (glarp), Sarvam-Translate and its Manipuri fine-tune (arindam77op), and
+IndicTrans2. Translation systems are built for that one job and translate better:
+on the same sentences Sarvam-Translate scores 28.3 (English → Meitei Mayek) and 42.0 (Meitei Mayek →
+English), its Manipuri fine-tune 43.4 (Meitei Mayek → English), and IndicTrans2 32.7 (English →
+Meitei Mayek). They do not hold a conversation or model text in general. Our own Mayek TinyLM
+(27M), a text-only model trained from scratch on the same corpus, predicts the three test texts
+better still (0.80, 0.82, 0.52 bits per byte) but cannot follow instructions. Llama-based Manipuri
+fine-tunes could not be tested: access to their gated base model was not granted to us. Translation
+scores use the first 200 sentences of each test set. The full tables, including SMOL, IN22 and BPCC,
+are in [`results/`](results/).</sub>
+
+## How it was built
+
+1. **Corpus.** Meitei Mayek text from the web, Wikipedia and news; Bengali-script Manipuri
+   converted to Meitei Mayek by a syllable-aware transliterator (rules, a lexicon from professional
+   translations, character language-model reranking); professional English ↔ Manipuri
+   translations. Nothing in it overlaps the test sets.
+2. **Vocabulary.** 16,384 Meitei Mayek tokens learned on that corpus and appended to Qwen3.5's
+   vocabulary. Each new token starts as the average of the byte pieces it replaces.
+3. **Embedding alignment.** Only the new rows are trained, so the network learns to read and write
+   them without disturbing what it already knows.
+4. **Continued pretraining.** All weights, 200 million tokens: Meitei Mayek, translations, and
+   English and math replayed so general knowledge is kept.
+5. **Instruction tuning.** 88,000 examples: instructions and answers in Meitei Mayek, translation in
+   both directions, and math word problems with worked solutions.
+
+Training took about ten hours on one A100 80 GB. Everything else (corpus, tokenizer,
+transliterator, benchmark, a 27M-parameter model trained from scratch) runs on a CPU. The whole GPU
+part is one Colab notebook: [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/mayek_gpu_pipeline.ipynb).
+[docs/DETAILS.md](docs/DETAILS.md) and [docs/DATA_CARD.md](docs/DATA_CARD.md) have the full record.
+
+## Models
+
+| | Hugging Face |
+|---|---|
+| MeiteiLon-2B, chat | [`Chingkheinganba/qwen3.5-2b-mayek16k-sft`](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-sft) |
+| MeiteiLon-2B-Base | [`Chingkheinganba/qwen3.5-2b-mayek16k-cpt`](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-cpt) |
+| MeiteiLon STT | [`Chingkheinganba/meiteilon-stt`](https://huggingface.co/Chingkheinganba/meiteilon-stt) |
+| MeiteiLon TTS | [`Chingkheinganba/meiteilon-tts-web`](https://huggingface.co/Chingkheinganba/meiteilon-tts-web) |
+| Mayek TinyLM, 27M | [`Chingkheinganba/mayek-tinylm-27m`](https://huggingface.co/Chingkheinganba/mayek-tinylm-27m) |
+
+## Limitations
+
+- It is a 2B model: it can state wrong facts fluently, especially about specific people, places
+  and dates. Check anything that matters.
+- Most of its instruction data was machine-translated, so its Manipuri can sound formal.
+- Meitei Mayek is written in more than one spelling convention. MeiteiLon follows the professional
+  one used in published translations.
+
+## Repository
+
+| path | contents |
+|---|---|
+| `mayek/` | Meitei Mayek text tools and the Bengali-script → Meitei Mayek transliterator |
+| `data_pipeline/` | corpus, translation and instruction data |
+| `tokenizer/` | vocabulary extension |
+| `training/` | embedding alignment, continued pretraining, instruction tuning |
+| `bench/` | MayekBench |
+| `voice/` | the voice assistant |
+| `trackb/` | small Meitei Mayek models trained from scratch on a CPU |
+| `notebooks/` | the GPU pipeline as one Colab notebook |
 
 ## License
 
-Code: Apache‑2.0. Every data source keeps its own license; see `docs/DATA_CARD.md`.
+Code: Apache-2.0. Model weights: CC BY-NC-SA 4.0, because part of the training data is licensed for
+non-commercial use (ManipuriGPT corpus, Alpaca-Meiteilon) and part is share-alike (Wikipedia). The
+base model, Qwen3.5-2B, is Apache-2.0.
+
+## Acknowledgements
+
+MeiteiLon is built on the work of others: Qwen3.5 (Alibaba Qwen team); IndicCorp v2, IndicVoices,
+IN22, BPCC, Sangraha and IndicTrans2 (AI4Bharat); FLORES+ and SIB-200; SMOL (Google); FineWeb-2,
+HPLT and MADLAD-400; the Manipuri Wikipedia and Wiktionary communities; MWirelabs; joyson117;
+ManipuriGPT (nanskong); Alpaca-Meiteilon (saillab); GSM8K (OpenAI). Licences per source are in
+[docs/DATA_CARD.md](docs/DATA_CARD.md).
+
+## Citation
+
+```bibtex
+@misc{meiteilon_llm_2026,
+  author = {Chingkheinganba Raj Kumar},
+  title  = {{MeiteiLon LLM}: A 2B Open-Weights Language Model for Meitei Mayek},
+  year   = {2026},
+  url    = {https://github.com/chingkheinganba231005/Meitei-Mayek-LLM}
+}
+```
