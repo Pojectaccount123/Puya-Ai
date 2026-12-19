@@ -9,6 +9,8 @@ v4 changes the data, not the recipe:
                     haiku tasks, no rows that are mostly Latin script; then sampled (--alpaca-rows)
   bpcc_mt           all of it, each row with an instruction drawn from several wordings, the apps' own
                     wording first (v3 used one fixed sentence); gsm8k_translated kept as it is
+  bpcc_extra_mt     BPCC pairs v3 did not train on: the everyday set (short requests and questions)
+                    and ILCI (--extra-mt-sources), from $MM_DATA/parallel/bpcc_train.jsonl
   bpcc_paragraph    2-4 BPCC pairs joined into one text, so the model translates whole paragraphs
   chat_paragraph_mt whole answers from the conversation pool, translated in both directions (--par-rows)
   chat_mni          Dolly, no_robots and OASST2 conversations (short everyday questions and chats),
@@ -312,6 +314,29 @@ def reword_mt(rows: list[dict], rng) -> list[dict]:
     return out
 
 
+def extra_mt_rows(path: str, subsets: set[str], used: list[dict], rng) -> list[dict]:
+    """BPCC train pairs of the given sources that v3 did not train on, one direction each.
+    The everyday set (bpcc_h_daily) is short requests and questions like the ones typed into the apps."""
+    seen = set()
+    for r in used:
+        p = mt_pair(r)
+        if p:
+            seen.add(p[0].strip())
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            x = json.loads(line)
+            en, mni = (re.sub(r"\s+([.,!?;:꯫])", r"\1", x[k]).strip() for k in ("en", "mni"))   # ILCI: "word ." -> "word."
+            if x["source"] not in subsets or not en or not mni or en in seen:
+                continue
+            seen.add(en)
+            if rng.random() < 0.5:
+                out.append(mt_row(f"bpcc-extra-{x['id']}-e2m", "bpcc_extra_mt", x["license"], "mt_en2mni", en, mni, rng))
+            else:
+                out.append(mt_row(f"bpcc-extra-{x['id']}-m2e", "bpcc_extra_mt", x["license"], "mt_mni2en", mni, en, rng))
+    return out
+
+
 def _several_sentences(text: str) -> bool:
     return "\n" in text.strip() or len(re.findall(r"[.!?](?:\s|$)", text)) >= 2
 
@@ -472,6 +497,10 @@ def main():
     ap.add_argument("--mayekqa", default=os.path.join(REPO, "bench", "mayekqa.jsonl"))
     ap.add_argument("--alpaca-rows", type=int, default=36000)
     ap.add_argument("--mt-rows", type=int, default=30000, help="BPCC translation rows (v3 has 29,681: all of them)")
+    ap.add_argument("--bpcc", default=os.path.join(os.environ.get("MM_DATA", ""), "parallel", "bpcc_train.jsonl"),
+                    help="BPCC train pairs ($MM_DATA/parallel/bpcc_train.jsonl)")
+    ap.add_argument("--extra-mt-sources", default="bpcc_h_daily,bpcc_ilci",
+                    help="BPCC sources whose pairs v3 did not use are added as translation rows ('' for none)")
     ap.add_argument("--par-rows", default="4000,4000", help="multi-sentence translation rows: BPCC joined,conversation answers")
     ap.add_argument("--pivot-frac", type=float, default=0.3)
     ap.add_argument("--en-rows", type=int, default=6000)
@@ -485,6 +514,8 @@ def main():
 
     rows, bpcc = load_base(args.base, args.alpaca_rows, args.mt_rows, rng, stats)
     rows += reword_mt(bpcc, rng)
+    if args.extra_mt_sources:
+        rows += extra_mt_rows(args.bpcc, set(args.extra_mt_sources.split(",")), bpcc, rng)
     it2 = json.load(open(os.path.join(args.chat, "seed_it2.json"), encoding="utf-8"))
     rows += seed_rows(it2, args.seed_reps)
     with gzip.open(os.path.join(args.chat, "chat_mni.jsonl.gz"), "rt", encoding="utf-8") as f:
