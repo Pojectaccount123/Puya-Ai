@@ -19,8 +19,8 @@ import numpy as np
 
 from chat_format import IM_END, render_prompt, split_reasoning
 
-LLM_REPO, LLM_FILE, LLM_REV = "Chingkheinganba/meiteilon-2b-gguf", "meiteilon-2b-Q8_0.gguf", \
-    "c9cea09fd7fb0a8c8c8b2b3212303a33b67b8c08"
+LLM_REPO, LLM_FILE, LLM_REV = "Chingkheinganba/meiteilon-2b-gguf", "meiteilon-2b-v4-Q8_0.gguf", \
+    "46b34c30c3e72174286821ce47687a964877683e"
 STT_REPO, STT_REV = "Chingkheinganba/meiteilon-stt", "da60c660953a43dba3cd829bd3f2a242381b39f2"
 TTS_REPO, TTS_REV = "Chingkheinganba/meiteilon-tts-web", "5258d7bb5372d8c6f7f12a0bc315a468d1f486c5"
 STT_FILES = ["onnx/model.int8.onnx", "decoder.json", "lm_char8.pkl.gz"]

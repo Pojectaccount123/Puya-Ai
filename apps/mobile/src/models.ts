@@ -4,7 +4,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 const HF = 'https://huggingface.co/Chingkheinganba/';
-const LLM = HF + 'meiteilon-2b-gguf/resolve/c9cea09fd7fb0a8c8c8b2b3212303a33b67b8c08/';
+const LLM = HF + 'meiteilon-2b-gguf/resolve/46b34c30c3e72174286821ce47687a964877683e/';
 const STT = HF + 'meiteilon-stt/resolve/da60c660953a43dba3cd829bd3f2a242381b39f2/onnx/';
 const TTS = HF + 'meiteilon-tts-web/resolve/5258d7bb5372d8c6f7f12a0bc315a468d1f486c5/';
 
@@ -13,7 +13,7 @@ type Item = { url: string; dir: string; name: string; bytes: number };
 
 export const PACKS: Record<Pack, Item[]> = {
   llm: [
-    { url: LLM + 'meiteilon-2b-Q4_K_M.gguf', dir: 'llm', name: 'meiteilon-2b-Q4_K_M.gguf', bytes: 1313404896 },
+    { url: LLM + 'meiteilon-2b-v4-Q4_K_M.gguf', dir: 'llm', name: 'meiteilon-2b-v4-Q4_K_M.gguf', bytes: 1313410464 },
   ],
   voice: [
     { url: STT + 'model.int8.onnx', dir: 'stt', name: 'model.int8.onnx', bytes: 1021648065 },
@@ -42,12 +42,27 @@ function have(it: Item): boolean {
 
 export const ready = (p: Pack) => PACKS[p].every(have);
 
+// Files an earlier version of the app downloaded (an older model, say): deleted before a download.
+function dropOldFiles(p: Pack) {
+  const wanted = new Set(Object.values(PACKS).flat().map(it => it.dir + '/' + it.name));
+  for (const dir of new Set(PACKS[p].map(it => it.dir))) {
+    const d = new Directory(root(), dir);
+    if (!d.exists) continue;
+    for (const entry of d.list()) {
+      if (entry instanceof File && !wanted.has(dir + '/' + entry.name)) {
+        try { entry.delete(); } catch {}
+      }
+    }
+  }
+}
+
 // Downloads whatever is missing; each file goes to name.part first and is renamed once its size is right.
 export async function download(p: Pack, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal) {
   const items = PACKS[p];
   const total = packBytes(p);
   const done: Record<string, number> = {};
   const report = () => onProgress(Object.values(done).reduce((a, b) => a + b, 0), total);
+  dropOldFiles(p);
   for (const it of items) {
     const key = it.dir + '/' + it.name;
     if (have(it)) { done[key] = it.bytes; report(); continue; }

@@ -5,8 +5,8 @@
 import { Wllama } from "./wllama/index.js";
 
 export const MODEL_URL = globalThis.MEITEILON_MODEL_URL || "https://huggingface.co/Chingkheinganba/meiteilon-2b-gguf/resolve/"
-  + "c9cea09fd7fb0a8c8c8b2b3212303a33b67b8c08/meiteilon-2b-Q4_K_M.gguf";
-export const MODEL_BYTES = 1313404896;
+  + "46b34c30c3e72174286821ce47687a964877683e/meiteilon-2b-v4-Q4_K_M.gguf";
+export const MODEL_BYTES = 1313410464;
 
 const IM_START = "<|im_start|>", IM_END = "<|im_end|>";
 export const BOXED_INSTR = "ꯑꯔꯣꯏꯕ ꯄꯥꯎꯈꯨꯝ \\boxed{} ꯃꯅꯨꯡꯗ ꯏꯕꯤꯌꯨ꯫";   // "Write the final answer inside \boxed{}."
@@ -75,11 +75,19 @@ export class Brain {
   }
 
   load(onProgress = () => {}) {
-    this.ready ||= this.w.loadModelFromUrl(MODEL_URL, {
+    this.ready ||= this.#dropOldModels().then(() => this.w.loadModelFromUrl(MODEL_URL, {
       n_ctx: 4096,
       progressCallback: ({ loaded, total }) => onProgress(loaded, total || MODEL_BYTES),
-    }).catch(e => { this.ready = null; throw e; });
+    })).catch(e => { this.ready = null; throw e; });
     return this.ready;
+  }
+
+  // Earlier versions of the model stay in the browser's storage after an update: delete them first.
+  async #dropOldModels() {
+    try {
+      const keep = await this.w.cacheManager.getNameFromURL(MODEL_URL);
+      await this.w.cacheManager.deleteMany(e => e.name !== keep);
+    } catch {}
   }
 
   // Yields [reasoning, answer] as the reply grows. Greedy decoding with a light repetition penalty: the
