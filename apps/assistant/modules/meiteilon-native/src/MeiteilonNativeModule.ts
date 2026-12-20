@@ -4,6 +4,9 @@ export type OrtSessionInfo = { id: number; inputs: string[]; outputs: string[] }
 export type OrtOutputInfo = { name: string; type: string; dims: number[] };
 
 declare class MeiteilonNativeModule extends NativeModule<{}> {
+  // SHA-256 of a file, in hex.
+  sha256(path: string): Promise<string>;
+
   // ONNX Runtime: feed copies an input, run uses the inputs fed since the last run, take hands one output back.
   ortLoad(path: string, threads: number): Promise<OrtSessionInfo>;
   ortFeed(id: number, name: string, type: string, dims: number[], data: Uint8Array): void;

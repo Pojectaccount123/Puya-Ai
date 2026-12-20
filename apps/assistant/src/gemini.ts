@@ -1,20 +1,34 @@
-// Answers from Google Gemini, through Firebase AI Logic. There is no API key in the app that could be
-// copied and misused: Firebase App Check proves each request comes from this app (Play Integrity in
-// Google Play builds, a debug token typed into Settings in test builds), and Firebase holds the key.
+// Answers from Google Gemini, with the person's own free API key (src/key.ts), straight from the phone to
+// Google's Gemini API over HTTPS. The key goes only in the x-goog-api-key header, never in a URL.
+//
+// Gemini 3.8 Flash answers first. When its free daily allowance is used up (or it is busy), Gemini 3.5
+// Flash-Lite, which has its own allowance, answers instead.
 
-import { getApp } from '@react-native-firebase/app';
-import { getToken, initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
-import { getAI, getGenerativeModel, GoogleAIBackend, ThinkingLevel, type Content, type GenerativeModel } from '@react-native-firebase/ai';
-import { getPrefs } from './prefs';
+import { loadKey } from './key';
+import { apiError, emptyAnswer, hideKeys, NO_INTERNET, parseChunk, readEvents, words } from './sse';
 
-export const MODEL = 'gemini-3.8-flash';
-export const TEST_BUILD = process.env.EXPO_PUBLIC_APP_VARIANT === 'test';
+export const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
+export type Model = (typeof MODELS)[number];
+const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
-const HISTORY = 16;              // earlier messages sent with each question: the last 8 questions and answers
-const TIMEOUT_MS = 60_000;          // the SDK's own limit, to the first byte
-const STALL_MS = 45_000;            // no new piece of the answer (or no first piece) for this long: stop
+const HISTORY = 16;                 // earlier messages sent with each question: the last 8 questions and answers
+const FIRST_MS = 60_000;            // waiting for the answer to start
+const STALL_MS = 45_000;            // no new piece of the answer for this long: stop
+const REST_MS = 60 * 60_000;        // a model whose daily allowance ran out is skipped for an hour
 
-export type Message = { role: 'user' | 'model'; text: string };
+export type Message = { role: 'user' | 'model'; text: string; model?: Model; signature?: string };
+export type Answer = { text: string; model: Model; signature?: string };
+
+// A message the person should see as it is.
+export class Plain extends Error {
+  constructor(message: string) { super(message); this.name = 'Plain'; }
+}
+// The next model may still answer; rest: skip this one for a while (its daily allowance ran out, or it is gone).
+class NextModel extends Plain {
+  constructor(message: string, readonly rest: boolean) { super(message); }
+}
+
+const resting: Partial<Record<Model, number>> = {};
 
 // Written for the voice: Gemini's answer is shown and read out by MeiteiLon TTS, which reads only
 // Meitei Mayek (other letters are skipped) and speaks digits as Manipuri numbers.
@@ -35,103 +49,39 @@ export function instructions(today = new Date()): string {
   ].join('\n');
 }
 
-// A message the person should see as it is (no "Something went wrong:" in front).
-export class Plain extends Error {
-  constructor(message: string) { super(message); this.name = 'Plain'; }
-}
-
-let model: GenerativeModel | null = null;
-let checked: Promise<void> | null = null;
-
-function setUp(): GenerativeModel {
-  if (model) return model;
-  const provider = new ReactNativeFirebaseAppCheckProvider();
-  if (TEST_BUILD) {
-    const key = getPrefs().testKey.trim();
-    if (!key) throw new Plain('This test version needs its test key. Add it in Settings, then close and reopen the app.');
-    provider.configure({ android: { provider: 'debug', debugToken: key } });
-  } else {
-    provider.configure({ android: { provider: 'playIntegrity' } });
-  }
-  const appCheck = initializeAppCheck(getApp(), { provider, isTokenAutoRefreshEnabled: true });
-  // One App Check token before the first question: the SDK would otherwise send the question without
-  // one when attestation fails, and the only answer would be a bare "403".
-  checked = getToken(appCheck, false).then(() => undefined);
-  const ai = getAI(getApp(), { backend: new GoogleAIBackend(), appCheck });
-  model = getGenerativeModel(ai, {
-    model: MODEL,
-    generationConfig: { maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
-  });
-  return model;
-}
-
-async function ready(): Promise<GenerativeModel> {
-  const m = setUp();
-  try {
-    await checked;
-  } catch (e) {
-    checked = null;
-    model = null;                    // try attestation again next time
-    throw new Plain(TEST_BUILD
-      ? 'The test key was not accepted. Check it in Settings, then close and reopen the app.'
-      : 'This copy of the app could not be verified by Google Play. Please install MeiteiLon Assistant from Google Play '
-        + `and try again.${detail(e)}`);
-  }
-  return m;
-}
-
-const detail = (e: unknown) => {
-  const m = String((e as Error)?.message || e || '').slice(0, 160);
-  return m ? ` (${m})` : '';
-};
-
-const toContent = (m: Message): Content => ({ role: m.role, parts: [{ type: 'text', text: m.text }] });
-
-// Streams Gemini's answer to `question`, with the conversation so far. onText gets the whole answer
-// each time more arrives. Rejects with a Plain error to show, or an AbortError when stopped.
-export async function ask(history: Message[], question: string, onText: (all: string) => void, signal: AbortSignal): Promise<string> {
-  const m = await ready();
-  const contents = [...history.slice(-HISTORY), { role: 'user', text: question } as Message].map(toContent);
-  // The SDK's own timeout stops at the first byte; this one also catches an answer that stalls midway.
-  const inner = new AbortController();
-  const stop = () => inner.abort();
-  signal.addEventListener('abort', stop, { once: true });
-  let stalled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const wait = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => { stalled = true; inner.abort(); }, STALL_MS);
+export function request(model: Model, history: Message[], question: string) {
+  const turns: Message[] = [...history.slice(-HISTORY), { role: 'user', text: question }];
+  while (turns.length > 1 && turns[0].role !== 'user') turns.shift();   // a conversation starts with the person
+  return {
+    systemInstruction: { parts: [{ text: instructions() }] },
+    contents: turns.map(m => ({
+      role: m.role,
+      // A thought signature only means something to the model that made it.
+      parts: [m.role === 'model' && m.model === model && m.signature ? { text: m.text, thoughtSignature: m.signature } : { text: m.text }],
+    })),
+    generationConfig: { maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: 'LOW' } },
   };
-  let text = '';
-  try {
-    wait();
-    const result = await m.generateContentStream({ contents, systemInstruction: instructions() },
-      { signal: inner.signal, timeout: TIMEOUT_MS });
-    for await (const chunk of result.stream) {
-      wait();
-      if (inner.signal.aborted) break;
-      let piece = '';
-      try { piece = chunk.text(); } catch { piece = ''; }
-      if (piece) { text += piece; onText(text); }
+}
+
+// Streams Gemini's answer: onText gets the whole answer so far each time more arrives. Rejects with a
+// Plain error to show, or an AbortError when stopped.
+export async function ask(history: Message[], question: string, onText: (all: string) => void,
+                          signal: AbortSignal): Promise<Answer> {
+  const key = await loadKey();
+  if (!key) throw new Plain('Add your free Gemini key first: Settings, Gemini key.');
+  const now = Date.now();
+  const awake = MODELS.filter(m => !((resting[m] ?? 0) > now));
+  let last: Plain | null = null;
+  for (const model of awake.length ? awake : MODELS) {
+    try {
+      return await stream(model, key, history, question, onText, signal);
+    } catch (e) {
+      if (!(e instanceof NextModel)) throw e;
+      if (e.rest) resting[model] = Date.now() + REST_MS;
+      last = e;
     }
-    if (signal.aborted) throw abortError();
-    if (stalled) throw new Plain('Gemini took too long to answer. Please try again.');
-    if (!text.trim()) {
-      const done = await result.response;
-      const reason = done.candidates?.[0]?.finishReason || done.promptFeedback?.blockReason || '';
-      throw new Plain(/SAFETY|BLOCK|PROHIBITED|RECITATION|SPII/i.test(String(reason))
-        ? "Gemini didn't answer that question. Please ask something else."
-        : 'No answer came back. Please try again.');
-    }
-  } catch (e) {
-    if (signal.aborted) throw abortError();
-    if (stalled) throw new Plain('Gemini took too long to answer. Please try again.');
-    throw explain(e);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', stop);
   }
-  return text.trim();
+  throw new Plain(last?.message ?? "Gemini didn't answer. Please try again.");
 }
 
 function abortError() {
@@ -140,28 +90,92 @@ function abortError() {
   return e;
 }
 
-// Firebase AI errors, in words for the person using the app.
-export function explain(e: unknown): Error {
-  if (e instanceof Plain) return e;
-  const msg = String((e as Error)?.message || e || '');
-  const status = Number(/\[(\d{3})[ \]]/.exec(msg)?.[1] || (e as any)?.customErrorData?.status || 0);
-  if ((e as Error)?.name === 'AbortError' || /abort|timed? ?out|timeout/i.test(msg)) {
-    return new Plain('Gemini took too long to answer. Please try again.');
+// XMLHttpRequest, because React Native's fetch cannot read a response while it is still arriving.
+function stream(model: Model, key: string, history: Message[], question: string, onText: (all: string) => void,
+                 signal: AbortSignal): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(abortError()); return; }
+    const xhr = new XMLHttpRequest();
+    let used = 0;
+    let text = '';
+    let signature: string | undefined;
+    let finish: string | undefined;
+    let blocked: string | undefined;
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const settle = (f: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      f();
+    };
+    const fail = (e: Error) => { try { xhr.abort(); } catch {} settle(() => reject(e)); };
+    function onAbort() { fail(abortError()); }
+    const wait = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(new Plain('Gemini took too long to answer. Please try again.')), ms);
+    };
+    // Reads the complete events that have arrived; false once the stream reported an error.
+    const take = (all: string): boolean => {
+      const { events, next } = readEvents(all, used);
+      used = next;
+      for (const ev of events) {
+        const c = parseChunk(ev);
+        if (c.error) { fail(new Plain(words(c.error).message)); return false; }
+        if (c.signature) signature = c.signature;
+        if (c.finish) finish = c.finish;
+        if (c.blocked) blocked = c.blocked;
+        if (c.text) { text += c.text; onText(text); }
+      }
+      return true;
+    };
+
+    xhr.open('POST', `${API}${model}:streamGenerateContent?alt=sse`);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('x-goog-api-key', key);
+    xhr.onprogress = () => {
+      if (settled || xhr.status !== 200) return;
+      wait(STALL_MS);
+      take(xhr.responseText);
+    };
+    xhr.onload = () => {
+      if (settled) return;
+      if (xhr.status === 200) {
+        if (!take(xhr.responseText + '\n\n')) return;       // the last event may lack its blank line
+        if (!text.trim()) { fail(new Plain(emptyAnswer(finish, blocked))); return; }
+        settle(() => resolve({ text, model, signature }));
+        return;
+      }
+      let body: unknown = null;
+      try { body = JSON.parse(xhr.responseText); } catch {}
+      const err = apiError(body, xhr.status);
+      const w = words(err);
+      fail(w.tryNext ? new NextModel(w.message, err.perDay || err.code === 404) : new Plain(hideKeys(w.message, key)));
+    };
+    xhr.onerror = () => fail(new Plain(NO_INTERNET));
+    xhr.ontimeout = () => fail(new Plain('Gemini took too long to answer. Please try again.'));
+    signal.addEventListener('abort', onAbort);
+    wait(FIRST_MS);
+    xhr.send(JSON.stringify(request(model, history, question)));
+  });
+}
+
+// Checks a key before it is saved, without using any of its free answers: asks Gemini about the model.
+// null if the key works, otherwise what to tell the person.
+export async function checkKey(key: string): Promise<string | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20_000);
+  try {
+    const r = await fetch(API + MODELS[0], { headers: { 'x-goog-api-key': key }, signal: ctl.signal });
+    if (r.ok) return null;
+    let body: unknown = null;
+    try { body = await r.json(); } catch {}
+    return hideKeys(words(apiError(body, r.status)).message, key);
+  } catch (e: any) {
+    return e?.name === 'AbortError' ? 'Google took too long to answer. Please try again.' : NO_INTERNET;
+  } finally {
+    clearTimeout(timer);
   }
-  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(msg)) {
-    return new Plain('Too many questions are being asked right now. Please wait a minute and try again.');
-  }
-  if (status === 403 || /app ?check|PERMISSION_DENIED/i.test(msg)) {
-    return new Plain(TEST_BUILD
-      ? 'The test key was not accepted. Check it in Settings, then close and reopen the app.'
-      : 'This copy of the app could not be verified. Please install MeiteiLon Assistant from Google Play.');
-  }
-  if (/location is not supported|not available in your (country|region)|FAILED_PRECONDITION/i.test(msg)) {
-    return new Plain('Gemini is not available where you are.');
-  }
-  if (status >= 500) return new Plain('Gemini is busy right now. Please try again in a moment.');
-  if (/network|fetch|connect|offline|unreachable|resolve host/i.test(msg) && !status) {
-    return new Plain("There's no internet connection. Answers need the internet; the speech tools work without it.");
-  }
-  return new Plain(`Something went wrong: ${msg.slice(0, 200)}`);
 }

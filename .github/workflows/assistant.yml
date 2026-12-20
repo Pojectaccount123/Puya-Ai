@@ -1,11 +1,12 @@
 name: MeiteiLon Assistant
 
-# Two Android builds of apps/assistant:
-#  - a test APK, to install directly: it answers with an App Check debug token typed into its Settings;
-#  - the Google Play bundle (AAB): App Check with Play Integrity, signed with the upload key from the
-#    repository secrets UPLOAD_KEYSTORE_BASE64 and UPLOAD_KEYSTORE_PASSWORD (skipped without them).
-# Both need apps/assistant/google-services.json from the Firebase console. Without it, the test APK is
-# still built with a placeholder, to check that the code compiles, but nothing is published.
+# The Android app in apps/assistant, built for 64-bit phones:
+#  - MeiteiLon-Assistant.apk, to install directly on a phone;
+#  - MeiteiLon-Assistant.aab, the bundle for Google Play.
+# Both are signed with the upload key from the repository secrets UPLOAD_KEYSTORE_BASE64 and
+# UPLOAD_KEYSTORE_PASSWORD. Without them the app is still built, to check it, but nothing is published:
+# an APK signed with Android's public debug key could be "updated" by anyone's copy and read the Gemini
+# key saved in it.
 
 on:
   push:
@@ -17,115 +18,110 @@ concurrency:
   group: assistant-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   android:
-    name: Android (${{ matrix.variant }})
+    name: Android
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [test, play]
     defaults:
       run:
         working-directory: apps/assistant
     env:
-      EXPO_PUBLIC_APP_VARIANT: ${{ matrix.variant == 'test' && 'test' || 'release' }}
       VERSION_CODE: ${{ github.run_number }}
       HAVE_UPLOAD_KEY: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' && secrets.UPLOAD_KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check what this build needs
-        id: go
-        run: |
-          if [ ! -f google-services.json ] && [ "${{ matrix.variant }}" = play ]; then
-            echo "::warning::apps/assistant/google-services.json is missing (download it from the Firebase console), so the Google Play bundle was not built."
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          elif [ ! -f google-services.json ]; then
-            echo "::warning::apps/assistant/google-services.json is missing (download it from the Firebase console). The test APK is built with a placeholder to check the code, and not published."
-            cat > google-services.json <<'JSON'
-          {"project_info": {"project_number": "000000000000", "project_id": "placeholder", "storage_bucket": "placeholder.appspot.com"},
-           "client": [{"client_info": {"mobilesdk_app_id": "1:000000000000:android:0000000000000000",
-                                       "android_client_info": {"package_name": "ai.meiteilon.assistant"}},
-                       "oauth_client": [], "api_key": [{"current_key": "placeholder"}],
-                       "services": {"appinvite_service": {"other_platform_oauth_client": []}}}],
-           "configuration_version": "1"}
-          JSON
-            echo "build=true" >> "$GITHUB_OUTPUT"; echo "publish=false" >> "$GITHUB_OUTPUT"
-          elif [ "${{ matrix.variant }}" = play ] && [ "$HAVE_UPLOAD_KEY" != true ]; then
-            echo "::warning::The upload key secrets are not set, so the Google Play bundle was not built."
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.go.outputs.build == 'true'
-        uses: actions/setup-node@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: apps/assistant/package-lock.json
-      - if: steps.go.outputs.build == 'true'
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - if: steps.go.outputs.build == 'true'
-        uses: gradle/actions/setup-gradle@v4
-      - if: steps.go.outputs.build == 'true'
-        run: npm ci
-      - if: steps.go.outputs.build == 'true'
-        run: npx tsc --noEmit
-      - if: steps.go.outputs.build == 'true'
-        run: npx expo prebuild --platform android --no-install
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx tsc --noEmit
+      # Known vulnerabilities in what ships in the app (high or critical stop the build).
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npx expo prebuild --platform android --no-install
 
-      - name: Build the test APK (arm64)
-        if: steps.go.outputs.build == 'true' && matrix.variant == 'test'
+      - name: Build the APK and the Google Play bundle (arm64)
         working-directory: apps/assistant/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
-      # Sign with all three schemes (v1 JAR, v2, v3): some phone makers' installers still expect v1.
-      - name: Sign the test APK
-        if: steps.go.outputs.build == 'true' && matrix.variant == 'test'
+        run: ./gradlew assembleRelease bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+
+      # What the app asks for and exposes: no backups, no plain HTTP, not debuggable, no dangerous
+      # permissions beyond the microphone, and nothing other apps can start except the app itself.
+      - name: Check the app's manifest
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android \
-            --ks-key-alias androiddebugkey --key-pass pass:android \
-            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-            --out MeiteiLon-Assistant-test.apk android/app/build/outputs/apk/release/app-release.apk
-          "$BT/apksigner" verify --verbose --min-sdk-version 18 MeiteiLon-Assistant-test.apk | tee verify.txt
-          grep -q "v1 scheme (JAR signing): true" verify.txt
-          grep -q "v2 scheme (APK Signature Scheme v2): true" verify.txt
-          "$BT/aapt2" dump badging MeiteiLon-Assistant-test.apk | grep -E "^package:|sdkVersion|targetSdkVersion|application-label:|native-code"
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|application-label:|native-code|uses-permission"
+          "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > manifest.txt
+          python3 - <<'EOF'
+          import re, sys
+          lines = open("manifest.txt").read().splitlines()
+          problems, stack, comps, perms, app = [], [], [], [], {}
+          for line in lines:
+              depth = len(line) - len(line.lstrip())
+              t = line.strip()
+              if t.startswith("E: "):
+                  while stack and stack[-1][0] >= depth:
+                      stack.pop()
+                  node = {"tag": t[3:].split()[0], "attrs": {}}
+                  stack.append((depth, node))
+                  if node["tag"] in ("activity", "activity-alias", "service", "receiver", "provider"):
+                      comps.append(node)
+                  if node["tag"] == "uses-permission":
+                      perms.append(node)
+                  if node["tag"] == "application":
+                      app = node
+              elif t.startswith("A: ") and stack:
+                  m = re.match(r'A: (?:[^ ]*:)?([A-Za-z]+)\([^)]*\)=(?:\(type [^)]*\))?"?([^" ]*)', t)
+                  if m:
+                      stack[-1][1]["attrs"][m.group(1)] = m.group(2)
+          a = app.get("attrs", {})
+          if a.get("allowBackup") not in ("false", "0x0"): problems.append("backups are allowed")
+          if a.get("usesCleartextTraffic") not in ("false", "0x0"): problems.append("plain HTTP is allowed")
+          if a.get("debuggable") in ("true", "0xffffffff"): problems.append("the app is debuggable")
+          if "dataExtractionRules" not in a: problems.append("no data extraction rules")
+          names = sorted(p["attrs"].get("name", "") for p in perms)
+          print("Permissions:", *names, sep="\n  ")
+          dangerous = re.compile(r"CAMERA|CONTACTS|LOCATION|SMS|CALL_|PHONE_STATE|CALENDAR|BODY_SENSORS|STORAGE|READ_MEDIA|"
+                                 r"SYSTEM_ALERT_WINDOW|REQUEST_INSTALL_PACKAGES|QUERY_ALL_PACKAGES|ACCOUNTS|BLUETOOTH|NEARBY|USE_BIOMETRIC")
+          problems += [f"permission {n}" for n in names if dangerous.search(n)]
+          for c in comps:
+              ca = c["attrs"]
+              if ca.get("exported") in ("true", "0xffffffff"):
+                  ok = ca.get("name", "").endswith(".MainActivity") or "permission" in ca
+                  print(f"exported {c['tag']}: {ca.get('name')}{'' if ok else '  <- not protected'}")
+                  if not ok: problems.append(f"{c['tag']} {ca.get('name')} can be started by other apps")
+          sys.exit("Manifest problems: " + "; ".join(problems) if problems else 0)
+          EOF
 
-      - name: Build the Google Play bundle
-        if: steps.go.outputs.build == 'true' && matrix.variant == 'play'
-        working-directory: apps/assistant/android
-        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
-      # Gradle signs the release with the debug key, which Google Play refuses: replace that signature
-      # with the upload key's.
-      - name: Sign the bundle with the upload key
-        if: steps.go.outputs.build == 'true' && matrix.variant == 'play'
-        env:
-          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+      # The app holds no secrets of its own: nothing that looks like a Google API key may be in it.
+      - name: Check the app for keys
         run: |
-          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          cp android/app/build/outputs/bundle/release/app-release.aab MeiteiLon-Assistant.aab
-          zip -q -d MeiteiLon-Assistant.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF' || true
-          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$RUNNER_TEMP/upload.jks" \
-            -storepass:env UPLOAD_KEYSTORE_PASSWORD MeiteiLon-Assistant.aab upload
-          jarsigner -verify -strict MeiteiLon-Assistant.aab
-          keytool -printcert -jarfile MeiteiLon-Assistant.aab | grep -E "Owner|SHA256"
-          rm -f "$RUNNER_TEMP/upload.jks"
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          mkdir -p "$RUNNER_TEMP/apk" && unzip -q -o "$APK" -d "$RUNNER_TEMP/apk"
+          if grep -rIaoE "AIza[0-9A-Za-z_-]{35}" "$RUNNER_TEMP/apk" | head -3 | grep .; then
+            echo "::error::Something that looks like a Google API key is inside the app."; exit 1
+          fi
+          echo "No keys found."
 
       # Google Play needs native code built for 16 KB memory pages (Android 15 and later phones).
       - name: Check native libraries for 16 KB pages
-        if: steps.go.outputs.build == 'true'
         run: |
           python3 - <<'EOF'
-          import glob, struct, sys, zipfile
-          path = (glob.glob("MeiteiLon-Assistant-test.apk") + glob.glob("MeiteiLon-Assistant.aab"))[0]
+          import struct, sys, zipfile
           bad = []
-          with zipfile.ZipFile(path) as z:
+          with zipfile.ZipFile("android/app/build/outputs/apk/release/app-release.apk") as z:
               for name in z.namelist():
                   if not name.endswith(".so") or "arm64-v8a" not in name:
                       continue
@@ -141,15 +137,47 @@ jobs:
           sys.exit(f"Not 16 KB aligned: {bad}" if bad else 0)
           EOF
 
-      # archive: false publishes the file itself, so a phone can install it without unzipping
-      - if: steps.go.outputs.publish == 'true' && matrix.variant == 'test'
+      - name: Upload key
+        if: env.HAVE_UPLOAD_KEY != 'true'
+        run: echo "::warning::The upload key secrets are not set, so the app was checked but not published."
+
+      # Gradle signs release builds with Android's public debug key: sign them again with the upload key.
+      # The APK gets all three schemes (v1 JAR, v2, v3): some phone makers' installers still expect v1.
+      - name: Sign with the upload key
+        if: env.HAVE_UPLOAD_KEY == 'true'
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          KS="$RUNNER_TEMP/upload.jks"
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KS"
+          trap 'rm -f "$KS"' EXIT
+          "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias upload \
+            --ks-pass env:UPLOAD_KEYSTORE_PASSWORD --key-pass env:UPLOAD_KEYSTORE_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out MeiteiLon-Assistant.apk android/app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --verbose --print-certs --min-sdk-version 18 MeiteiLon-Assistant.apk | tee verify.txt
+          grep -q "v1 scheme (JAR signing): true" verify.txt
+          grep -q "v2 scheme (APK Signature Scheme v2): true" verify.txt
+          if grep -qi "CN=Android Debug" verify.txt; then echo "::error::Still signed with the debug key."; exit 1; fi
+
+          cp android/app/build/outputs/bundle/release/app-release.aab MeiteiLon-Assistant.aab
+          zip -q -d MeiteiLon-Assistant.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF' || true
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" \
+            -storepass:env UPLOAD_KEYSTORE_PASSWORD MeiteiLon-Assistant.aab upload
+          jarsigner -verify -strict MeiteiLon-Assistant.aab
+          keytool -printcert -jarfile MeiteiLon-Assistant.aab | grep -E "Owner|SHA256"
+
+      # archive: false publishes each file itself, so a phone can install the APK without unzipping
+      - if: env.HAVE_UPLOAD_KEY == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: apps/assistant/MeiteiLon-Assistant-test.apk
+          path: apps/assistant/MeiteiLon-Assistant.apk
           archive: false
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: error
-      - if: steps.go.outputs.publish == 'true' && matrix.variant == 'play'
+      - if: env.HAVE_UPLOAD_KEY == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: apps/assistant/MeiteiLon-Assistant.aab

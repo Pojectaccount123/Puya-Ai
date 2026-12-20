@@ -1,11 +1,11 @@
 // The app's own keyboards: Romanised (English letters in, Meitei Mayek out) and Meitei Mayek letters.
-// It opens on the one used last.
+// It opens on Meitei Mayek letters, then on the one used last.
 
 import { useState } from 'react';
 import { Keypad, type Edit } from './Keypad';
 import { RomanPad } from './RomanPad';
 
-let last: 'roman' | 'mayek' = 'roman';
+let last: 'roman' | 'mayek' = 'mayek';
 
 export function Keyboard({ cursor, onKey, onDone }: { cursor: number; onKey: (e: Edit) => void; onDone: () => void }) {
   const [layout, setLayout] = useState(last);

@@ -152,6 +152,21 @@ class MeiteilonNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MeiteilonNative")
 
+    // ---------------------------------------------------------------- files
+    // SHA-256 of a downloaded file, in hex, read in 1 MB pieces off the JS thread.
+    AsyncFunction("sha256") { path: String, promise: Promise -> work(promise) {
+      val md = java.security.MessageDigest.getInstance("SHA-256")
+      java.io.FileInputStream(path.removePrefix("file://")).use { input ->
+        val buf = ByteArray(1 shl 20)
+        while (true) {
+          val n = input.read(buf)
+          if (n < 0) break
+          md.update(buf, 0, n)
+        }
+      }
+      md.digest().joinToString("") { "%02x".format(it) }
+    } }
+
     // ---------------------------------------------------------------- ONNX Runtime
     AsyncFunction("ortLoad") { path: String, threads: Int, promise: Promise -> work(promise) {
       val opts = OrtSession.SessionOptions()

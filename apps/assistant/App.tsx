@@ -1,43 +1,59 @@
 import { StatusBar } from 'expo-status-bar';
+import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { loadKey } from './src/key';
 import { download, packBytes, ready, remove } from './src/models';
 import { ears, mouth } from './src/native';
-import { setPrefs, usePrefs } from './src/prefs';
-import { Assistant } from './src/screens/Assistant';
+import { getPrefs, setPrefs } from './src/prefs';
+import { Ask } from './src/screens/Ask';
 import { ReadAloud } from './src/screens/ReadAloud';
 import { Transcribe } from './src/screens/Transcribe';
-import { Mark } from './src/ui/parts';
+import type { Progress } from './src/ui/Download';
+import { Icon, type IconName } from './src/ui/icons';
+import { Sheet } from './src/ui/kit';
+import { KeySetup, Welcome } from './src/ui/Onboarding';
 import { Settings } from './src/ui/Settings';
-import { Setup, type Progress } from './src/ui/Setup';
-import { Welcome } from './src/ui/Sheets';
-import { C } from './src/ui/theme';
+import { C, F, HAIR } from './src/ui/theme';
 
-type Tab = 'assistant' | 'stt' | 'tts';
-// The assistant, and the two speech models on their own (they work without internet).
-const TABS: [Tab, string][] = [['assistant', 'Assistant'], ['stt', 'Transcribe'], ['tts', 'Read aloud']];
+type Tab = 'ask' | 'stt' | 'tts';
+// Ask is the assistant; Transcribe and Read Aloud are the two speech models on their own (no internet needed).
+const TABS: [Tab, string, IconName, IconName][] = [
+  ['ask', 'Ask', 'chat', 'chatFill'],
+  ['stt', 'Transcribe', 'stt', 'sttFill'],
+  ['tts', 'Read Aloud', 'tts', 'ttsFill'],
+];
 
 export default function App() {
-  const prefs = usePrefs();
-  const [tab, setTab] = useState<Tab>('assistant');
+  const [tab, setTab] = useState<Tab>('ask');
   const [haveSpeech, setHaveSpeech] = useState(() => ready('voice'));
   const [progress, setProgress] = useState<Progress>(null);
-  const [error, setError] = useState('');
-  const [settings, setSettings] = useState(false);
-  const [fresh, setFresh] = useState(0);              // bumping it starts a new conversation
+  const [dlError, setDlError] = useState('');
+  const [settings, setSettings] = useState<null | 'main' | 'key'>(null);
+  const [onboard, setOnboard] = useState<null | 'welcome' | 'key'>(() => (getPrefs().agreed ? null : 'welcome'));
+  const [fresh, setFresh] = useState(0);              // bumping it starts the screens afresh
+  const [pad, setPad] = useState(false);              // the app's own keyboard is open
+  const [keyboard, setKeyboard] = useState(false);    // the phone's keyboard is open
 
-  async function get() {
+  useEffect(() => {
+    loadKey().catch(() => {});
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
+
+  async function getSpeech() {
     if (progress) return;
-    setError('');
+    setDlError('');
     const total = packBytes('voice');
     setProgress({ loaded: 0, total });
     activateKeepAwakeAsync('download').catch(() => {});
     try {
       await download('voice', loaded => setProgress({ loaded, total }));
     } catch (e: any) {
-      setError(e?.message ? `The download stopped: ${e.message}` : 'The download stopped. Please try again.');
+      setDlError(e?.message ? `The download stopped: ${e.message}` : 'The download stopped. Please try again.');
     } finally {
       setProgress(null);
       setHaveSpeech(ready('voice'));
@@ -52,49 +68,64 @@ export default function App() {
     setHaveSpeech(ready('voice'));
   }
 
+  function choose(t: Tab) {
+    if (t === tab) return;
+    Haptics.selectionAsync().catch(() => {});
+    setTab(t);
+  }
+
+  const common = { haveSpeech, progress, dlError, onDownload: getSpeech, onSettings: () => setSettings('main') };
+  const typing = pad || keyboard;
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={s.root} edges={['top', 'left', 'right', 'bottom']}>
+      <SafeAreaView style={s.root} edges={['left', 'right', 'bottom']}>
         <StatusBar style="dark" />
-        <View style={s.header}>
-          <Mark size={28} />
-          <View style={s.tabs}>
-            {TABS.map(([k, label]) => (
-              <Pressable key={k} onPress={() => setTab(k)} style={[s.tab, tab === k && s.tabOn]} accessibilityRole="tab"
-                accessibilityState={{ selected: tab === k }}>
-                <Text style={[s.tabText, tab === k && { color: C.ink }]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Pressable onPress={() => setFresh(n => n + 1)} style={s.icon} accessibilityLabel="New conversation" hitSlop={4}>
-            <Text style={s.iconText}>✎</Text>
-          </Pressable>
-          <Pressable onPress={() => setSettings(true)} style={s.icon} accessibilityLabel="Settings" hitSlop={4}>
-            <Text style={s.iconText}>{'\u2699\uFE0E'}</Text>
-          </Pressable>
-        </View>
-        {/* Android draws the app edge to edge, so the window no longer shrinks for the keyboard: pad for it here too. */}
+        {/* Android draws the app edge to edge, so the window no longer shrinks for the keyboard: pad for it here. */}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-          {tab === 'assistant'
-            ? <Assistant key={`a${fresh}`} haveSpeech={haveSpeech} progress={progress} dlError={error} onDownload={get} />
-            : !haveSpeech ? <Setup tool={tab} progress={progress} error={error} onStart={get} />
-            : tab === 'stt' ? <Transcribe key={`s${fresh}`} />
-            : <ReadAloud key={`t${fresh}`} voice={prefs.voice} />}
+          <View style={[s.screen, tab !== 'ask' && s.hidden]}>
+            <Ask key={`a${fresh}`} active={tab === 'ask'} {...common} onConnect={() => setSettings('key')} onPad={setPad} />
+          </View>
+          <View style={[s.screen, tab !== 'stt' && s.hidden]}>
+            <Transcribe key={`s${fresh}`} active={tab === 'stt'} {...common} />
+          </View>
+          <View style={[s.screen, tab !== 'tts' && s.hidden]}>
+            <ReadAloud key={`t${fresh}`} active={tab === 'tts'} {...common} onPad={setPad} />
+          </View>
         </KeyboardAvoidingView>
-        <Settings open={settings} onClose={() => setSettings(false)} haveSpeech={haveSpeech} onRemove={removeSpeech} />
-        <Welcome open={!prefs.agreed} onAgree={() => setPrefs({ agreed: true })} />
+        {!typing && (
+          <View style={s.tabs} accessibilityRole="tablist">
+            {TABS.map(([k, label, icon, on]) => {
+              const selected = tab === k;
+              return (
+                <Pressable key={k} style={s.tab} onPress={() => choose(k)} accessibilityRole="tab" accessibilityState={{ selected }}
+                  accessibilityLabel={label}>
+                  <Icon name={selected ? on : icon} size={25} color={selected ? C.tint : C.tertiary} />
+                  <Text style={[s.tabText, { color: selected ? C.tint : C.tertiary }]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Settings open={settings !== null} startOnKey={settings === 'key'} onClose={() => setSettings(null)}
+          haveSpeech={haveSpeech} downloading={!!progress} onDownload={getSpeech} onRemove={removeSpeech} />
+
+        <Sheet open={onboard !== null} fade grouped={onboard === 'key'}
+          onClose={() => (onboard === 'key' ? setOnboard('welcome') : BackHandler.exitApp())}>
+          {onboard === 'key'
+            ? <KeySetup onBack={() => setOnboard('welcome')} onSkip={() => setOnboard(null)} onDone={() => setOnboard(null)} />
+            : <Welcome onAgree={() => { setPrefs({ agreed: true }); setOnboard('key'); }} />}
+        </Sheet>
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.paper },
-  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6, height: 54, gap: 4 },
-  tabs: { flexDirection: 'row', marginHorizontal: 'auto', backgroundColor: C.soft, borderRadius: 999, padding: 3 },
-  tab: { paddingVertical: 6, paddingHorizontal: 11, borderRadius: 999 },
-  tabOn: { backgroundColor: C.card, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  tabText: { fontSize: 13, fontWeight: '600', color: C.muted },
-  icon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  iconText: { fontSize: 20, color: C.muted },
+  root: { flex: 1, backgroundColor: C.bg },
+  screen: { ...StyleSheet.absoluteFill },
+  hidden: { display: 'none' },
+  tabs: { flexDirection: 'row', backgroundColor: '#F9F9F9', borderTopWidth: HAIR, borderColor: C.separator, paddingTop: 6, paddingBottom: 4 },
+  tab: { flex: 1, alignItems: 'center', gap: 2 },
+  tabText: { fontFamily: F.medium, fontSize: 11 },
 });

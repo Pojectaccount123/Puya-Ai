@@ -7,10 +7,10 @@ export type Prefs = {
   agreed: boolean;          // read the note on what is sent to Google, and agreed
   voice: 'F' | 'M';
   aloud: boolean;           // answers are read out
-  testKey: string;          // test builds only: the App Check debug token
+  phoneKeyboard: boolean;   // type with the phone's own keyboard instead of the app's Meitei Mayek one
 };
 
-const DEFAULTS: Prefs = { agreed: false, voice: 'F', aloud: true, testKey: '' };
+const DEFAULTS: Prefs = { agreed: false, voice: 'F', aloud: true, phoneKeyboard: false };
 const file = () => new File(Paths.document, 'assistant-prefs.json');
 
 function read(): Prefs {
@@ -22,7 +22,7 @@ function read(): Prefs {
       agreed: v.agreed === true,
       voice: v.voice === 'M' ? 'M' : 'F',
       aloud: v.aloud !== false,
-      testKey: typeof v.testKey === 'string' ? v.testKey : '',
+      phoneKeyboard: v.phoneKeyboard === true,
     };
   } catch {
     return { ...DEFAULTS };

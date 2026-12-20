@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import ExpoModulesCore
 
 // On-device pieces the JavaScript side cannot do itself: ONNX Runtime sessions for the speech
@@ -126,6 +127,23 @@ public class MeiteilonNativeModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("MeiteilonNative")
+
+    // ---------------------------------------------------------------- files
+    // SHA-256 of a downloaded file, in hex, read in 1 MB pieces off the JS thread.
+    AsyncFunction("sha256") { (path: String, promise: Promise) in
+      self.run(promise) {
+        let clean = path.hasPrefix("file://") ? (URL(string: path)?.path ?? String(path.dropFirst(7))) : path
+        guard let h = FileHandle(forReadingAtPath: clean) else { throw failure("Cannot open \(clean)") }
+        defer { try? h.close() }
+        var hasher = SHA256()
+        while true {
+          let chunk = h.readData(ofLength: 1 << 20)
+          if chunk.isEmpty { break }
+          hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+      }
+    }
 
     // ---------------------------------------------------------------- ONNX Runtime
     AsyncFunction("ortLoad") { (path: String, threads: Int, promise: Promise) in

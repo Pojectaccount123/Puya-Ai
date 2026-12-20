@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { C, FONT } from './theme';
+import { C, F, FONT } from './theme';
 
 const LETTERS = Array.from({ length: 45 }, (_, i) => String.fromCodePoint(0xabc0 + i)).filter(c => c !== '꯫').concat('꯭');
 export const NUMBERS = Array.from('꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹!?.,()-:');
@@ -27,7 +27,7 @@ export function Keypad({ onKey, onDone, onSwitch }: { onKey: (e: Edit) => void; 
       <View style={s.row}>
         {!!onSwitch && (
           <Pressable style={[s.util, { flex: 1 }]} onPress={onSwitch} accessibilityLabel="Romanised keyboard">
-            <Text style={[s.utilText, { fontFamily: undefined }]}>abc</Text>
+            <Text style={[s.utilText, { fontFamily: F.regular }]}>abc</Text>
           </Pressable>
         )}
         <Pressable style={[s.util, { flex: 1.2 }]} onPress={() => setNumbers(n => !n)}>
@@ -37,13 +37,13 @@ export function Keypad({ onKey, onDone, onSwitch }: { onKey: (e: Edit) => void; 
           <Text style={s.utilText}>꯫</Text>
         </Pressable>
         <Pressable style={[s.util, { flex: 3 }]} onPress={() => onKey({ insert: ' ' })}>
-          <Text style={s.utilText}>space</Text>
+          <Text style={[s.utilText, { fontFamily: F.regular }]}>space</Text>
         </Pressable>
         <Pressable style={[s.util, { flex: 1 }]} onPress={() => onKey({ backspace: true })} accessibilityLabel="Delete">
           <Text style={s.utilText}>⌫</Text>
         </Pressable>
         <Pressable style={[s.util, s.done, { flex: 1.3 }]} onPress={onDone}>
-          <Text style={[s.utilText, { color: '#fff' }]}>Done</Text>
+          <Text style={[s.utilText, { color: '#fff', fontFamily: F.semibold }]}>Done</Text>
         </Pressable>
       </View>
     </View>
@@ -66,13 +66,15 @@ export function applyEdit(text: string, sel: { start: number; end: number }, e: 
 }
 
 const s = StyleSheet.create({
-  pad: { backgroundColor: '#ECE7DC', paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, borderTopWidth: 1, borderColor: C.line },
+  pad: { backgroundColor: '#D3D6DD', paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, borderTopWidth: 1, borderColor: C.separator },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
-  key: { width: '11.1%', height: 42, alignItems: 'center', justifyContent: 'center' },
-  pressed: { backgroundColor: '#D9D2C4', borderRadius: 8 },
-  keyText: { fontFamily: FONT, fontSize: 20, color: C.ink },
+  key: { width: '10.1%', marginHorizontal: '0.5%', marginVertical: 3, height: 42, borderRadius: 6, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 0.5,
+    shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  pressed: { backgroundColor: '#B9BEC7' },
+  keyText: { fontFamily: FONT, fontSize: 20, color: C.label },
   row: { flexDirection: 'row', marginTop: 4, paddingHorizontal: 2 },
-  util: { height: 42, marginHorizontal: 2, borderRadius: 8, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  utilText: { fontFamily: FONT, fontSize: 15, color: C.ink },
-  done: { backgroundColor: C.ink },
+  util: { height: 42, marginHorizontal: 2, borderRadius: 6, backgroundColor: '#ADB3BC', alignItems: 'center', justifyContent: 'center' },
+  utilText: { fontFamily: FONT, fontSize: 15, color: C.label },
+  done: { backgroundColor: C.tint },
 });

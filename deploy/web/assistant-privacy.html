@@ -30,9 +30,10 @@
   <p class="date">Last updated 20 December 2026</p>
 
   <div class="box">
-    <p><strong>In short:</strong> your voice stays on your phone. The words of your questions are sent to Google
-      Gemini to get an answer. There are no accounts, no ads and no analytics. Nothing else is shared unless
-      you choose to report an answer.</p>
+    <p><strong>In short:</strong> your voice stays on your phone. The words of your questions go straight from
+      your phone to Google Gemini, with your own Gemini key, to get an answer. MeiteiLon AI never sees your
+      questions or your key. There are no accounts, no ads and no analytics. Nothing else is shared unless you
+      choose to report an answer.</p>
   </div>
 
   <h2>Who we are</h2>
@@ -46,27 +47,32 @@
       phone. Recordings are turned into text on the phone and are never sent anywhere or saved.</li>
     <li><strong>Your conversation.</strong> It is kept in the phone’s memory only while the app is open, and is
       gone when you start a new conversation or close the app.</li>
-    <li><strong>Your settings</strong> (voice, reading answers aloud) and the downloaded speech models are saved
-      in the app’s own storage. Uninstalling the app deletes them.</li>
+    <li><strong>Your Gemini key.</strong> It is saved only on your phone, encrypted with a key held in Android’s
+      secure key store, and is never included in backups or copied to a new phone. The app sends it only to
+      Google’s Gemini service, to get your answers. You can remove it at any time in Settings.</li>
+    <li><strong>Your settings</strong> (voice, reading answers aloud, keyboard) and the downloaded speech models are
+      saved in the app’s own storage. They are not backed up. Uninstalling the app deletes them.</li>
   </ul>
 
   <h2>What is sent to Google</h2>
+  <p>Answers come from Google Gemini, using a Gemini key that you get from Google yourself, in your own Google
+    account. The app sends your requests straight from your phone to Google’s Gemini service
+    (generativelanguage.googleapis.com) over an encrypted connection. They do not pass through MeiteiLon AI.</p>
   <ul>
     <li><strong>Your questions and the conversation so far.</strong> To get an answer, the app sends the text of
-      your question, together with the recent messages of the same conversation (up to the last 16), to Google
-      Gemini through Google Firebase. When you speak, only the text the phone heard is sent, never the recording.</li>
-    <li><strong>A check that the app is genuine.</strong> Firebase App Check and Google Play Integrity confirm that
-      requests come from the real app on a real device, so others can’t use the service. This sends information
-      about the app and the device’s integrity to Google. It does not include your conversation.</li>
+      your question, together with the recent messages of the same conversation (up to the last 16). When you
+      speak, only the text the phone heard is sent, never the recording.</li>
+    <li><strong>Your Gemini key</strong>, so that Google knows the request is yours.</li>
   </ul>
   <p>Google processes this information under the
-    <a href="https://ai.google.dev/gemini-api/terms">Gemini API Additional Terms of Service</a>, the
-    <a href="https://firebase.google.com/terms/data-processing-terms">Firebase data processing terms</a> and the
-    <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. The app uses Google’s paid Gemini
-    service; under its terms Google does not use these questions and answers to improve its products, but may
-    keep them for a limited time to detect misuse.</p>
-  <p>Please don’t include personal details such as your name, phone number, address or ID numbers in your
-    questions.</p>
+    <a href="https://ai.google.dev/gemini-api/terms">Gemini API Additional Terms of Service</a> and the
+    <a href="https://policies.google.com/privacy">Google Privacy Policy</a>, which you accept when you create your
+    key. <strong>With a free key, Google may read and keep your questions and its answers, and use them to improve
+    its products</strong>, as its terms explain. If you turn on billing for your key in Google AI Studio, Google’s
+    paid-service terms apply instead. What Google does with your questions is between you and Google: MeiteiLon AI
+    has no access to them.</p>
+  <p>Please don’t include private details such as your name, phone number, address, ID numbers, or anything about
+    your health or money that you want to keep private, in your questions.</p>
 
   <h2>Downloading the speech models</h2>
   <p>The first time you use speech, the app downloads the speech models (about 1.4 GB) from
@@ -93,14 +99,17 @@
     <li><strong>Microphone:</strong> to hear your question, and only while you are recording.</li>
     <li><strong>Internet:</strong> to get answers from Gemini, send reports you choose to send, and download the
       speech models.</li>
+    <li><strong>Vibration:</strong> for a light tap when you start and stop recording.</li>
   </ul>
 
   <h2>Age</h2>
-  <p>MeiteiLon Assistant is for people aged 18 and over, and is not directed at children.</p>
+  <p>MeiteiLon Assistant is for people aged 18 and over, and is not directed at children. Google also requires
+    people who use Gemini keys to be 18 or older.</p>
 
   <h2>Security and deleting your information</h2>
-  <p>Everything the app sends travels over encrypted connections (HTTPS). To delete everything on your phone,
-    uninstall the app. Because reports carry no name or account, we can’t tell which reports are yours; if you
+  <p>Everything the app sends travels over encrypted connections (HTTPS); the app does not allow unencrypted
+    connections. To delete your key, remove it in Settings; to delete everything on your phone, uninstall the app.
+    You can also delete the key itself in Google AI Studio at any time, which stops it working everywhere. Because reports carry no name or account, we can’t tell which reports are yours; if you
     want one removed, tell us what it said and we will delete it.</p>
 
   <h2>Changes</h2>

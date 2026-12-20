@@ -1,28 +1,37 @@
+// Colours and type, after Apple's own apps: white and grouped grey backgrounds, hairline separators,
+// one tint (MeiteiLon red). Interface text in Inter; Meitei Mayek in Noto Sans Meetei Mayek.
+
 import { StyleSheet } from 'react-native';
 
-// The same palette as the web app.
 export const C = {
-  red: '#B4232A',
-  redSoft: '#FBEDEC',
-  redLine: '#F0C9C6',
-  ink: '#141414',
-  muted: '#77726B',
-  faint: '#A7A199',
-  line: '#E8E3D9',
-  soft: '#F3F0EA',
-  paper: '#FBFAF7',
+  tint: '#B4232A',
+  tintSoft: '#FBEDEC',
+  bg: '#FFFFFF',
+  grouped: '#F2F2F7',
   card: '#FFFFFF',
+  label: '#000000',
+  secondary: '#6D6D72',
+  tertiary: '#8E8E93',
+  faint: '#AEAEB2',
+  chevron: '#C7C7CC',
+  separator: '#C6C6C8',
+  fill: '#E9E9EB',          // the other side's message bubble
+  pressed: '#E5E5EA',
+  field: '#D1D1D6',
 };
 
-// Noto Sans Meetei Mayek, bundled with the app (it also has Latin letters).
+export const F = {
+  regular: 'Inter-Regular',
+  medium: 'Inter-Medium',
+  semibold: 'Inter-SemiBold',
+  bold: 'Inter-Bold',
+};
 export const FONT = 'NotoSansMeeteiMayek-Regular';
+export const HAIR = StyleSheet.hairlineWidth;
 
-export const base = StyleSheet.create({
-  text: { fontFamily: FONT, color: C.ink, fontSize: 16.5, lineHeight: 28 },
-  small: { fontFamily: FONT, color: C.muted, fontSize: 13, lineHeight: 19 },
-  ui: { color: C.ink, fontSize: 15 },
-  card: { backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line, padding: 16 },
-  shadow: { shadowColor: '#28200A', shadowOpacity: 0.07, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-  button: { backgroundColor: C.ink, borderRadius: 999, height: 40, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '600' },
+export const T = StyleSheet.create({
+  body: { fontFamily: F.regular, fontSize: 16, lineHeight: 22, color: C.label },
+  sub: { fontFamily: F.regular, fontSize: 14.5, lineHeight: 20, color: C.secondary },
+  small: { fontFamily: F.regular, fontSize: 13, lineHeight: 18, color: C.tertiary },
+  mayek: { fontFamily: FONT, fontSize: 16.5, lineHeight: 26, color: C.label },
 });

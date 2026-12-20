@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { candidates } from '../roman/candidates';
 import type { Edit } from './Keypad';
 import { NUMBERS } from './Keypad';
-import { C, FONT } from './theme';
+import { C, F, FONT } from './theme';
 
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map(r => Array.from(r));
 
@@ -120,22 +120,22 @@ function Util({ label, onPress, flex, mayek, dark, a11y }: {
 }) {
   return (
     <Pressable onPress={onPress} accessibilityLabel={a11y || label}
-      style={({ pressed }) => [s.util, { flex }, dark && { backgroundColor: C.ink }, pressed && !dark && s.keyPressed]}>
-      <Text style={[s.utilText, mayek && { fontFamily: FONT }, dark && { color: '#fff' }]}>{label}</Text>
+      style={({ pressed }) => [s.util, { flex }, dark && { backgroundColor: C.tint }, pressed && !dark && s.keyPressed]}>
+      <Text style={[s.utilText, mayek && { fontFamily: FONT }, dark && { color: '#fff', fontFamily: F.semibold }]}>{label}</Text>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  pad: { backgroundColor: '#ECE7DC', paddingHorizontal: 3, paddingBottom: 8, borderTopWidth: 1, borderColor: C.line },
-  bar: { height: 48, justifyContent: 'center', borderBottomWidth: 1, borderColor: '#DED7C9', marginBottom: 6 },
+  pad: { backgroundColor: '#D3D6DD', paddingHorizontal: 3, paddingBottom: 8, borderTopWidth: 1, borderColor: C.separator },
+  bar: { height: 48, justifyContent: 'center', borderBottomWidth: 1, borderColor: '#C3C7CF', marginBottom: 6 },
   barRow: { alignItems: 'center', paddingHorizontal: 4 },
   cand: { height: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8 },
-  candPressed: { backgroundColor: '#D9D2C4' },
-  candText: { fontFamily: FONT, fontSize: 20, lineHeight: 30, color: '#4A4640' },
-  candFirst: { color: C.ink, fontWeight: '700' },
-  candRoman: { fontSize: 16, color: C.muted },
-  hint: { fontSize: 13, color: C.faint, textAlign: 'center', paddingHorizontal: 10 },
+  candPressed: { backgroundColor: '#B9BEC7' },
+  candText: { fontFamily: FONT, fontSize: 20, lineHeight: 30, color: '#3A3A3C' },
+  candFirst: { color: C.label, fontWeight: '700' },
+  candRoman: { fontFamily: F.regular, fontSize: 16, color: C.secondary },
+  hint: { fontFamily: F.regular, fontSize: 13, color: C.secondary, textAlign: 'center', paddingHorizontal: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   row: { flexDirection: 'row', justifyContent: 'center', paddingHorizontal: 1, marginBottom: 6 },
   key: { flex: 1, maxWidth: 40, height: 44, marginHorizontal: 2.5, borderRadius: 7, backgroundColor: '#FFFFFF',
@@ -143,8 +143,8 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   wide: { flex: 1.5, maxWidth: 62 },
   gridKey: { width: '11.1%', height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  keyPressed: { backgroundColor: '#D9D2C4' },
-  keyText: { fontSize: 20, color: C.ink },
-  util: { height: 44, marginHorizontal: 2.5, borderRadius: 7, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  utilText: { fontSize: 15, color: C.ink },
+  keyPressed: { backgroundColor: '#B9BEC7' },
+  keyText: { fontFamily: F.regular, fontSize: 20, color: C.label },
+  util: { height: 44, marginHorizontal: 2.5, borderRadius: 7, backgroundColor: '#ADB3BC', alignItems: 'center', justifyContent: 'center' },
+  utilText: { fontFamily: F.regular, fontSize: 15, color: C.label },
 });
