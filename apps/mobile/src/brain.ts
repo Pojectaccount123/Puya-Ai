@@ -5,6 +5,11 @@ import { Platform } from 'react-native';
 import { initLlama, type LlamaContext } from 'llama.rn';
 import { modelFile, nativePath, PACKS } from './models';
 import { renderPrompt, splitReasoning, STOP, type Message } from './text';
+import misspelt from './misspelt_tokens.json';
+
+// Tokens that spell Mayek words wrongly (tokenizer/misspelt_tokens.json). A -100 logit bias keeps
+// MeiteiLon from ever writing them.
+const MISSPELT_BIAS = misspelt.token_ids.map(t => [t, -100]);
 
 let ctx: LlamaContext | null = null;
 let loading: Promise<LlamaContext> | null = null;
@@ -52,6 +57,7 @@ export function generate(messages: Message[], opts: { think?: boolean; maxTokens
       penalty_repeat: 1.1,
       penalty_last_n: 64,
       stop: STOP,
+      logit_bias: MISSPELT_BIAS,
     }, data => {
       // This runs inside llama.rn's native callback, where an uncaught error closes the app:
       // keep any error here and report it when the completion has ended.

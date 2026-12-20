@@ -52,6 +52,14 @@ export function finalAnswer(text, question = "") {
   return { text: rest, answer: v || null };
 }
 
+// Tokens that spell Mayek words wrongly (tokenizer/misspelt_tokens.json). A -100 logit bias keeps
+// MeiteiLon from ever writing them.
+let misspelt = null;
+const misspeltBias = () => misspelt ||= fetch(new URL("./misspelt_tokens.json", import.meta.url))
+  .then(r => { if (!r.ok) throw new Error(`misspelt_tokens.json: HTTP ${r.status}`); return r.json(); })
+  .then(d => d.token_ids.map(t => [t, -100]))
+  .catch(e => { misspelt = null; throw e; });
+
 export class Brain {
   constructor() {
     const quiet = { debug() {}, log() {}, warn: console.warn, error: console.error };
@@ -86,9 +94,10 @@ export class Brain {
   }
 
   async *#generate(messages, think, maxTokens, signal) {
+    const logit_bias = await misspeltBias();
     const it = await this.w.createCompletion({
       prompt: renderPrompt(messages, think), max_tokens: maxTokens, temperature: 0, repeat_penalty: 1.1,
-      stop: [IM_END, "<|endoftext|>"], stream: true, abortSignal: signal,
+      stop: [IM_END, "<|endoftext|>"], logit_bias, stream: true, abortSignal: signal,
     });
     let text = think ? "" : "</think>";
     for await (const chunk of it) {
