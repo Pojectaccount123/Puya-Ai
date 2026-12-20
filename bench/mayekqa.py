@@ -18,7 +18,9 @@ Two steps, because IndicTrans2 needs transformers 4.x and Qwen3.5 needs a newer 
   python -m bench.mayekqa generate --backend llamacpp --url http://127.0.0.1:8080 --out answers.jsonl
   it2env/bin/python -m bench.mayekqa score answers_old.jsonl answers_new.jsonl --out results/mayekqa.json
 Generation copies the web app: no system prompt, thinking off, greedy, repetition penalty 1.1. With --block,
-it also blocks the misspelt-word tokens of tokenizer/misspelt_tokens.json, as the apps do.
+it also blocks the misspelt-word tokens of tokenizer/misspelt_tokens.json, as the apps do. With --think, the
+model writes its <think> block first (v4 puts the question and answer in English there) and only the text
+after </think> is scored; an answer that never closes the block counts as no answer.
 """
 from __future__ import annotations
 
@@ -47,8 +49,16 @@ def load_items(path: str = ITEMS) -> list[dict]:
     return [json.loads(l) for l in open(path, encoding="utf-8")]
 
 
-def prompt(q: str) -> str:
-    return render_prompt([{"role": "user", "content": q}], think=False)
+def prompt(q: str, think: bool = False) -> str:
+    return render_prompt([{"role": "user", "content": q}], think=think)
+
+
+def split_think(text: str) -> tuple[str, str]:
+    """(reasoning, answer) of a completion that started inside <think>; no </think> means no answer."""
+    if "</think>" not in text:
+        return text.strip(), ""
+    r, a = text.split("</think>", 1)
+    return r.strip(), a.strip()
 
 
 def clean(text: str) -> str:
@@ -105,13 +115,13 @@ def complete_hf(prompts: list[str], model: str, max_new: int, batch: int, adapte
     return out
 
 
-def gen_llamacpp(items, url: str, max_new: int, block: list[int] | None = None) -> list[str]:
-    return complete_llamacpp([prompt(x["q_mni"]) for x in items], url, max_new, block=block)
+def gen_llamacpp(items, url: str, max_new: int, block: list[int] | None = None, think: bool = False) -> list[str]:
+    return complete_llamacpp([prompt(x["q_mni"], think) for x in items], url, max_new, block=block)
 
 
 def gen_hf(items, model: str, max_new: int, batch: int, adapter: str | None = None,
-           block: list[int] | None = None) -> list[str]:
-    return complete_hf([prompt(x["q_mni"]) for x in items], model, max_new, batch, adapter, block=block)
+           block: list[int] | None = None, think: bool = False) -> list[str]:
+    return complete_hf([prompt(x["q_mni"], think) for x in items], model, max_new, batch, adapter, block=block)
 
 
 # ----------------------------------------------------------------------------- scoring
@@ -238,6 +248,7 @@ def main():
     g.add_argument("--items", default=ITEMS)
     g.add_argument("--block", nargs="?", const=BLOCK, default=None,
                    help="block the misspelt-word tokens like the apps (default list: tokenizer/misspelt_tokens.json)")
+    g.add_argument("--think", action="store_true", help="thinking on: score only the text after </think>")
     s = sub.add_parser("score")
     s.add_argument("answers", nargs="+")
     s.add_argument("--out", default=None, help="write the summary (JSON); per-item rows go next to each answers file")
@@ -249,13 +260,16 @@ def main():
     if a.cmd == "generate":
         t0 = time.time()
         if a.backend == "hf":
-            answers = gen_hf(items, a.model, a.max_new, a.batch, a.adapter, load_block(a.block))
+            answers = gen_hf(items, a.model, a.max_new, a.batch, a.adapter, load_block(a.block), a.think)
         else:
-            answers = gen_llamacpp(items, a.url, a.max_new, load_block(a.block))
+            answers = gen_llamacpp(items, a.url, a.max_new, load_block(a.block), a.think)
         name = a.name or a.model or a.url
         with open(a.out, "w", encoding="utf-8") as f:
             for x, ans in zip(items, answers):
-                f.write(json.dumps({"model": name, "id": x["id"], "q": x["q_mni"], "answer": ans}, ensure_ascii=False) + "\n")
+                r = {"model": name, "id": x["id"], "q": x["q_mni"], "answer": ans}
+                if a.think:
+                    r["reasoning"], r["answer"] = split_think(ans)
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(f"{len(answers)} answers in {time.time() - t0:.0f}s -> {a.out}")
         return
 

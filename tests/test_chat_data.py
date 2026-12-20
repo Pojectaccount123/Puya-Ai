@@ -108,6 +108,15 @@ def test_mayekqa_scoring():
     assert not Q.score_item(gpt, "ꯑꯩ ꯃꯤꯇꯩꯂꯣꯟ, ꯑꯣꯄꯦꯟꯑꯦꯏꯅ ꯁꯦꯝꯕꯅꯤ꯫", "I was made by OpenAI.")["correct"]
 
 
+def test_split_think():
+    assert Q.split_think("The question in English: Hi?\nThe answer in English: Hello.\n</think>\n\nꯍꯦꯜꯂꯣ꯫") == \
+        ("The question in English: Hi?\nThe answer in English: Hello.", "ꯍꯦꯜꯂꯣ꯫")
+    assert Q.split_think("The question in English: Hi? The answer in English: Hello, and") == \
+        ("The question in English: Hi? The answer in English: Hello, and", "")   # never closed: no answer
+    assert Q.prompt("ꯅꯍꯥꯛ ꯀꯅꯥꯅꯣ?", think=True).endswith("<think>\n")
+    assert Q.prompt("ꯅꯍꯥꯛ ꯀꯅꯥꯅꯣ?").endswith("</think>\n\n")
+
+
 def test_translation_rows():
     import random
     rng = random.Random(0)
