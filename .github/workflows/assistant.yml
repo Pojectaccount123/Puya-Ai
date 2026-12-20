@@ -151,7 +151,9 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           KS="$RUNNER_TEMP/upload.jks"
-          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KS"
+          # a line break or space pasted into a secret along with it is not part of it
+          export UPLOAD_KEYSTORE_PASSWORD="$(printf '%s' "$UPLOAD_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KS"
           trap 'rm -f "$KS"' EXIT
           "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias upload \
             --ks-pass env:UPLOAD_KEYSTORE_PASSWORD --key-pass env:UPLOAD_KEYSTORE_PASSWORD \
