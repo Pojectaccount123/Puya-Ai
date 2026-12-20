@@ -4,7 +4,8 @@ name: MeiteiLon Assistant
 #  - a test APK, to install directly: it answers with an App Check debug token typed into its Settings;
 #  - the Google Play bundle (AAB): App Check with Play Integrity, signed with the upload key from the
 #    repository secrets UPLOAD_KEYSTORE_BASE64 and UPLOAD_KEYSTORE_PASSWORD (skipped without them).
-# Both need apps/assistant/google-services.json from the Firebase console.
+# Both need apps/assistant/google-services.json from the Firebase console. Without it, the test APK is
+# still built with a placeholder, to check that the code compiles, but nothing is published.
 
 on:
   push:
@@ -37,14 +38,25 @@ jobs:
       - name: Check what this build needs
         id: go
         run: |
-          if [ ! -f google-services.json ]; then
-            echo "::warning::apps/assistant/google-services.json is missing (download it from the Firebase console). Nothing was built."
+          if [ ! -f google-services.json ] && [ "${{ matrix.variant }}" = play ]; then
+            echo "::warning::apps/assistant/google-services.json is missing (download it from the Firebase console), so the Google Play bundle was not built."
             echo "build=false" >> "$GITHUB_OUTPUT"
+          elif [ ! -f google-services.json ]; then
+            echo "::warning::apps/assistant/google-services.json is missing (download it from the Firebase console). The test APK is built with a placeholder to check the code, and not published."
+            cat > google-services.json <<'JSON'
+          {"project_info": {"project_number": "000000000000", "project_id": "placeholder", "storage_bucket": "placeholder.appspot.com"},
+           "client": [{"client_info": {"mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                                       "android_client_info": {"package_name": "ai.meiteilon.assistant"}},
+                       "oauth_client": [], "api_key": [{"current_key": "placeholder"}],
+                       "services": {"appinvite_service": {"other_platform_oauth_client": []}}}],
+           "configuration_version": "1"}
+          JSON
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "publish=false" >> "$GITHUB_OUTPUT"
           elif [ "${{ matrix.variant }}" = play ] && [ "$HAVE_UPLOAD_KEY" != true ]; then
             echo "::warning::The upload key secrets are not set, so the Google Play bundle was not built."
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
-            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.go.outputs.build == 'true'
         uses: actions/setup-node@v4
@@ -130,14 +142,14 @@ jobs:
           EOF
 
       # archive: false publishes the file itself, so a phone can install it without unzipping
-      - if: steps.go.outputs.build == 'true' && matrix.variant == 'test'
+      - if: steps.go.outputs.publish == 'true' && matrix.variant == 'test'
         uses: actions/upload-artifact@v7
         with:
           path: apps/assistant/MeiteiLon-Assistant-test.apk
           archive: false
           retention-days: 14
           if-no-files-found: error
-      - if: steps.go.outputs.build == 'true' && matrix.variant == 'play'
+      - if: steps.go.outputs.publish == 'true' && matrix.variant == 'play'
         uses: actions/upload-artifact@v7
         with:
           path: apps/assistant/MeiteiLon-Assistant.aab
