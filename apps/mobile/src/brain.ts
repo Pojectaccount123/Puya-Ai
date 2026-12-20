@@ -41,6 +41,20 @@ export async function stopBrain() {
   if (ctx) stop(ctx);
 }
 
+// Frees the language model (about 2 GB) for the speech tools, after any reply being written has stopped.
+// The next reply loads it again.
+export function releaseBrain(): Promise<void> {
+  if (ctx) stop(ctx);
+  const job = lock.then(async () => {
+    const c = ctx ?? (loading ? await loading.catch(() => null) : null);
+    ctx = null;
+    loading = null;
+    if (c) await c.release();
+  });
+  lock = job.catch(() => undefined);
+  return job;
+}
+
 export function generate(messages: Message[], opts: { think?: boolean; maxTokens?: number;
   onUpdate?: (reasoning: string, answer: string) => boolean | void }): Promise<[string, string]> {
   const { think = false, maxTokens = 400, onUpdate } = opts;

@@ -10,6 +10,8 @@ recordings and answers stay on the phone.
 | Language model | MeiteiLon-2B, Q4_K_M GGUF, on llama.cpp ([llama.rn](https://github.com/mybigday/llama.rn)); Metal GPU on iPhone, CPU on Android |
 | Speech recogniser | MeiteiLon STT, int8 ONNX, on ONNX Runtime, with the character language model decoder |
 | Voice | MeiteiLon TTS, four ONNX graphs on ONNX Runtime, 16 decoder steps |
+| Keyboard | Meitei Mayek letters, or Manipuri typed in English letters with spelling suggestions above the keys ([Romanised Manipuri to Meitei Mayek](https://github.com/chingkheinganba231005/Romanised-Manipuri-to-Meitei.-Mayek), ranked by a 38,750-word list from `scripts/build_word_list.py`) |
+| Voice tab | Assistant (spoken answers can be switched off), Speech to text, and Text to speech on their own |
 | Native code | `modules/meiteilon-native`: ONNX Runtime sessions, microphone (16 kHz mono) and speaker, in Kotlin and Swift |
 | Privacy | ONNX Runtime's usage telemetry is switched off on both platforms |
 

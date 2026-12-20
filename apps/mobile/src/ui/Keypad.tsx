@@ -1,16 +1,18 @@
 // An on-screen Meitei Mayek keyboard, for phones without one (the same layout as the web app).
+// "abc" switches to the Romanised keyboard (RomanPad).
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { C, FONT } from './theme';
 
 const LETTERS = Array.from({ length: 45 }, (_, i) => String.fromCodePoint(0xabc0 + i)).filter(c => c !== '꯫').concat('꯭');
-const NUMBERS = Array.from('꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹!?.,()-:');
+export const NUMBERS = Array.from('꯰꯱꯲꯳꯴꯵꯶꯷꯸꯹!?.,()-:');
 const COMBINING = /[ꯣ-ꯪ꯬꯭]/u;
 
-export type Edit = { insert?: string; backspace?: boolean };
+// remove: characters just before the cursor to replace with insert (the Romanised keyboard's word in progress).
+export type Edit = { insert?: string; backspace?: boolean; remove?: number };
 
-export function Keypad({ onKey, onDone }: { onKey: (e: Edit) => void; onDone: () => void }) {
+export function Keypad({ onKey, onDone, onSwitch }: { onKey: (e: Edit) => void; onDone: () => void; onSwitch?: () => void }) {
   const [numbers, setNumbers] = useState(false);
   const keys = numbers ? NUMBERS : LETTERS;
   return (
@@ -23,6 +25,11 @@ export function Keypad({ onKey, onDone }: { onKey: (e: Edit) => void; onDone: ()
         ))}
       </View>
       <View style={s.row}>
+        {!!onSwitch && (
+          <Pressable style={[s.util, { flex: 1 }]} onPress={onSwitch} accessibilityLabel="Romanised keyboard">
+            <Text style={[s.utilText, { fontFamily: undefined }]}>abc</Text>
+          </Pressable>
+        )}
         <Pressable style={[s.util, { flex: 1.2 }]} onPress={() => setNumbers(n => !n)}>
           <Text style={s.utilText}>{numbers ? 'ꯀꯁꯂ' : '꯱꯲꯳'}</Text>
         </Pressable>
@@ -46,6 +53,7 @@ export function Keypad({ onKey, onDone }: { onKey: (e: Edit) => void; onDone: ()
 // Applies a key to text at the cursor; returns the new text and cursor.
 export function applyEdit(text: string, sel: { start: number; end: number }, e: Edit) {
   let { start, end } = sel;
+  if (e.remove) start = Math.max(0, Math.min(start, end) - e.remove);
   if (e.backspace) {
     if (start === end) {
       if (start === 0) return { text, cursor: 0 };

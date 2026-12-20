@@ -1,21 +1,26 @@
 import { StatusBar } from 'expo-status-bar';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { stopBrain } from './src/brain';
 import { download, packBytes, ready, remove, type Pack } from './src/models';
 import { Chat } from './src/screens/Chat';
+import { ReadAloud } from './src/screens/ReadAloud';
+import { Transcribe } from './src/screens/Transcribe';
 import { Translate } from './src/screens/Translate';
 import { Voice } from './src/screens/Voice';
 import { Mark } from './src/ui/parts';
 import { Settings } from './src/ui/Settings';
-import { Setup, type Progress } from './src/ui/Setup';
+import { Setup, type Progress, type SetupKind } from './src/ui/Setup';
 import { C } from './src/ui/theme';
 
 type Mode = 'chat' | 'translate' | 'voice';
+type Tool = 'assistant' | 'stt' | 'tts';
 const MODES: [Mode, string][] = [['chat', 'Chat'], ['translate', 'Translate'], ['voice', 'Voice']];
-const NEEDS: Record<Mode, Pack[]> = { chat: ['llm'], translate: ['llm'], voice: ['llm', 'voice'] };
+// The voice tab: the assistant (speech in, MeiteiLon, speech out), or either speech model on its own.
+const TOOLS: [Tool, string][] = [['assistant', 'Assistant'], ['stt', 'Speech to text'], ['tts', 'Text to speech']];
+const needs = (mode: Mode, tool: Tool): Pack[] => (mode !== 'voice' ? ['llm'] : tool === 'assistant' ? ['llm', 'voice'] : ['voice']);
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('chat');
@@ -24,9 +29,12 @@ export default function App() {
   const [error, setError] = useState('');
   const [settings, setSettings] = useState(false);
   const [voice, setVoice] = useState<'F' | 'M'>('F');
+  const [tool, setTool] = useState<Tool>('assistant');
+  const [aloud, setAloud] = useState(true);          // the assistant reads its answers out
   const [fresh, setFresh] = useState(0);              // bumping it starts a new conversation
 
-  const missing = NEEDS[mode].filter(p => !have[p]);
+  const missing = needs(mode, tool).filter(p => !have[p]);
+  const kind: SetupKind = mode === 'voice' ? tool : 'chat';
   const refresh = () => setHave({ llm: ready('llm'), voice: ready('voice') });
 
   async function get(packs: Pack[]) {
@@ -77,10 +85,23 @@ export default function App() {
             <Text style={s.iconText}>{'\u2699\uFE0E'}</Text>
           </Pressable>
         </View>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {mode === 'voice' && (
+          <View style={s.tools}>
+            {TOOLS.map(([k, label]) => (
+              <Pressable key={k} onPress={() => setTool(k)} style={[s.tool, tool === k && s.toolOn]} accessibilityRole="tab"
+                accessibilityState={{ selected: tool === k }}>
+                <Text style={[s.toolText, tool === k && { color: C.ink }]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {/* Android draws the app edge to edge, so the window no longer shrinks for the keyboard: pad for it here too. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           {missing.length > 0 ? (
-            <Setup packs={missing} progress={progress} error={error} onStart={() => get(missing)} voiceMode={mode === 'voice'} />
-          ) : mode === 'chat' ? <Chat key={`c${fresh}`} /> : mode === 'translate' ? <Translate /> : <Voice key={`v${fresh}`} voice={voice} />}
+            <Setup packs={missing} progress={progress} error={error} onStart={() => get(missing)} kind={kind} />
+          ) : mode === 'chat' ? <Chat key={`c${fresh}`} /> : mode === 'translate' ? <Translate />
+            : tool === 'stt' ? <Transcribe key={`s${fresh}`} /> : tool === 'tts' ? <ReadAloud key={`t${fresh}`} voice={voice} />
+            : <Voice key={`v${fresh}`} voice={voice} aloud={aloud} setAloud={setAloud} />}
         </KeyboardAvoidingView>
         <Settings open={settings} onClose={() => setSettings(false)} voice={voice} setVoice={setVoice} have={have}
           onRemove={p => { stopBrain(); remove(p); refresh(); }} />
@@ -98,4 +119,8 @@ const s = StyleSheet.create({
   modeText: { fontSize: 13.5, fontWeight: '600', color: C.muted },
   icon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   iconText: { fontSize: 20, color: C.muted },
+  tools: { flexDirection: 'row', alignSelf: 'center', gap: 4, marginTop: 2, marginBottom: 4 },
+  tool: { paddingVertical: 5, paddingHorizontal: 11, borderRadius: 999, borderWidth: 1, borderColor: 'transparent' },
+  toolOn: { borderColor: C.line, backgroundColor: C.card },
+  toolText: { fontSize: 12.5, fontWeight: '600', color: C.muted },
 });

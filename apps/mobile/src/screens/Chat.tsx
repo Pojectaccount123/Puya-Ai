@@ -3,7 +3,8 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { generate, stopBrain } from '../brain';
 import { BOXED_INSTR, finalAnswer, type Message } from '../text';
-import { applyEdit, Keypad } from '../ui/Keypad';
+import { applyEdit } from '../ui/Keypad';
+import { Keyboard } from '../ui/Keyboard';
 import { BotTurn, Hello, Pill, SendButton, Suggestions, UserBubble } from '../ui/parts';
 import { base, C, FONT } from '../ui/theme';
 
@@ -89,14 +90,15 @@ export function Chat() {
           onSelectionChange={e => setSel(e.nativeEvent.selection)} />
         <View style={s.tools}>
           <Pill label="Step by step" on={think} onPress={() => setThink(t => !t)} a11y="Step by step, for maths" />
-          <Pill label="ꯀ" mayek square on={keys} onPress={() => setKeys(k => !k)} a11y="Meitei Mayek keyboard" />
+          <Pill label="ꯀ" mayek square on={keys} a11y="Meitei Mayek keyboard"
+            onPress={() => { if (!keys) setSel({ start: input.length, end: input.length }); setKeys(k => !k); }} />
           <View style={{ flex: 1 }} />
           <SendButton busy={busy} disabled={!input.trim()} onPress={() => (busy ? stopBrain() : send(input, think))} />
         </View>
       </View>
       <Text style={s.disclaimer}>MeiteiLon runs on this phone and can make mistakes.</Text>
       {keys && (
-        <Keypad onDone={() => setKeys(false)} onKey={e => {
+        <Keyboard cursor={sel.start} onDone={() => setKeys(false)} onKey={e => {
           const r = applyEdit(input, sel, e);
           setInput(r.text);
           setSel({ start: r.cursor, end: r.cursor });

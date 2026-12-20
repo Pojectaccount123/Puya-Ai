@@ -7,7 +7,7 @@ import { parseWav, resample } from '../audio';
 import { generate, loadBrain } from '../brain';
 import { askMicrophone, ears, lastExit, mouth, play, startRecording, stopPlaying, stopRecording } from '../native';
 import { asQuestion, dropListMarker, endsSentence, sentences, speechPieces } from '../text';
-import { Bars, BotTurn, Hello, MicGlyph, Suggestions, UserBubble } from '../ui/parts';
+import { Bars, BotTurn, Hello, MicGlyph, Pill, Suggestions, UserBubble } from '../ui/parts';
 import { base, C } from '../ui/theme';
 
 type Orb = 'idle' | 'recording' | 'working' | 'speaking';
@@ -19,7 +19,8 @@ const SAMPLES: [number, string, string][] = [
 const SPOKEN = 2;          // sentences of the answer that are spoken
 let nextId = 1;
 
-export function Voice({ voice }: { voice: 'F' | 'M' }) {
+// aloud: answers are read out (two sentences); off, the whole answer is written and the voice never loads.
+export function Voice({ voice, aloud, setAloud }: { voice: 'F' | 'M'; aloud: boolean; setAloud: (on: boolean) => void }) {
   const [orb, setOrb] = useState<Orb>('idle');
   const [hint, setHint] = useState('Tap to talk');
   const [list, setList] = useState<Exchange[]>([]);
@@ -49,6 +50,14 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
       const id = nextId++;
       setList(l => [...l, { id, heard, reply: '', typing: true }]);
       state('working', 'Thinking…');
+      if (!aloud) {                                   // text only: the whole answer, as in the chat
+        await loadBrain();
+        const [, answer] = await generate([{ role: 'user', content: asQuestion(heard) }], {
+          maxTokens: 400, onUpdate: (_, a) => update(id, { reply: a }),
+        });
+        update(id, { reply: answer || '…', typing: false });
+        return;
+      }
       mouth.load().catch(() => {});                  // read the voice while the answer is written
       await loadBrain();
       const done: string[] = [], spoken: Promise<void>[] = [];
@@ -124,7 +133,7 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
     <View style={{ flex: 1 }}>
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[s.thread, empty && { flexGrow: 1, justifyContent: 'center' }]}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
-        {empty ? <Hello title="Talk to MeiteiLon" sub="Ask a question out loud in Manipuri. MeiteiLon answers out loud." />
+        {empty ? <Hello title="Talk to MeiteiLon" sub={`Ask a question out loud in Manipuri. MeiteiLon answers ${aloud ? 'out loud' : 'in writing'}.`} />
           : list.map(x => (
             <View key={x.id}>
               <UserBubble text={x.heard} via="You said" />
@@ -140,6 +149,8 @@ export function Voice({ voice }: { voice: 'F' | 'M' }) {
           {orb === 'speaking' ? <Bars /> : orb === 'working' ? <ActivityIndicator color="#fff" /> : <MicGlyph />}
         </Pressable>
         <Text style={s.hint}>{hint}</Text>
+        <Pill label={aloud ? 'Spoken answers: on' : 'Spoken answers: off'} on={aloud} onPress={() => setAloud(!aloud)}
+          a11y="Read answers out loud" />
       </View>
       {empty && (
         <Suggestions style={{ flexGrow: 0, marginBottom: 12 }} items={SAMPLES.map(([mod, q, label]) => ({ q, en: label, onPress: () => sample(mod) }))} />

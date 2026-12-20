@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { generate, stopBrain } from '../brain';
 import { translatePrompt } from '../text';
-import { applyEdit, Keypad } from '../ui/Keypad';
+import { applyEdit } from '../ui/Keypad';
+import { Keyboard } from '../ui/Keyboard';
 import { Pill, Suggestions } from '../ui/parts';
 import { base, C, FONT } from '../ui/theme';
 
@@ -60,7 +61,8 @@ export function Translate() {
             placeholderTextColor={C.faint} showSoftInputOnFocus={!keys} selection={keys ? sel : undefined}
             onSelectionChange={e => setSel(e.nativeEvent.selection)} />
           <View style={s.row}>
-            <Pill label="ꯀ" mayek square on={keys} onPress={() => setKeys(k => !k)} a11y="Meitei Mayek keyboard" />
+            <Pill label="ꯀ" mayek square on={keys} a11y="Meitei Mayek keyboard"
+            onPress={() => { if (!keys) setSel({ start: src.length, end: src.length }); setKeys(k => !k); }} />
             <View style={{ flex: 1 }} />
             <Pressable style={[base.button, busy && { backgroundColor: '#D9D3C9' }]} onPress={() => go()} disabled={busy}>
               <Text style={base.buttonText}>Translate</Text>
@@ -78,7 +80,7 @@ export function Translate() {
         }))} />
       </ScrollView>
       {keys && (
-        <Keypad onDone={() => setKeys(false)} onKey={e => {
+        <Keyboard cursor={sel.start} onDone={() => setKeys(false)} onKey={e => {
           const r = applyEdit(src, sel, e);
           setSrc(r.text);
           setSel({ start: r.cursor, end: r.cursor });

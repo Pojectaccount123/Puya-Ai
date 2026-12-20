@@ -1,6 +1,8 @@
 // Everything that is not the conversation: voice, the models on this phone, and about.
 
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Linking, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gigabytes, packBytes, type Pack } from '../models';
 import { lastExit } from '../native';
 import { C } from './theme';
@@ -19,7 +21,8 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
   const exitLine = open ? lastExit(false) : '';
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} transparent={false}>
-      <View style={s.sheet}>
+      <SafeAreaProvider>
+      <Sheet>
         <View style={s.head}>
           <Text style={s.h2}>Settings</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close"><Text style={s.done}>Done</Text></Pressable>
@@ -60,9 +63,18 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
             ))}
           </View>
         </ScrollView>
-      </View>
+      </Sheet>
+      </SafeAreaProvider>
     </Modal>
   );
+}
+
+// On Android the sheet fills the screen, status bar included, and a modal does not always report that
+// inset: keep the content below the status bar either way.
+function Sheet({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const top = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
+  return <View style={[s.sheet, { paddingTop: 18 + top, paddingBottom: insets.bottom }]}>{children}</View>;
 }
 
 const s = StyleSheet.create({
