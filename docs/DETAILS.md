@@ -114,6 +114,33 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
   ILCI), varies the instruction wording, and adds multi-sentence texts.
   Details: [`docs/DATA_CARD.md`](DATA_CARD.md) §3,
   [`results/mayekqa_v3_q4.json`](../results/mayekqa_v3_q4.json).
+* **v4 doubles the everyday-question score and stops misspelling.** The same MayekQA and translation
+  tests, Q4_K_M, greedy, repeat penalty 1.1. v3 as it was deployed; v4 as the apps run it, with the
+  331 tokens blocked (without the block v4 scores the same on MayekQA, where 2 of 130 answers differ,
+  and within 0.1 chrF++ on translation):
+
+  | | v3 | v4 |
+  |---|---:|---:|
+  | knowledge (general + Manipur) | 5.7 | 11.4 |
+  | general | 6.9 | 12.6 |
+  | Manipur | 0.0 | 5.6 |
+  | facts SFT v4 teaches, asked in other words | 6.7 | 20.0 |
+  | behaviour | 20 | 70 |
+  | refusals | 4.2 | 0.0 |
+  | mean answer length, characters | 297 | 127 |
+  | misspelt per 1,000 words | 77.6 | 0.0 |
+  | answers that loop | 17 | 3 |
+  | answers over 900 characters | 10 | 0 |
+  | translation chrF++, FLORES+ sentences, English → Mayek / Mayek → English | 25.8 / 32.5 | 26.0 / 33.4 |
+  | SMOL | 23.6 / 28.4 | 25.1 / 29.4 |
+  | paragraphs | 27.8 / 34.6 | 28.7 / 37.0 |
+
+  v4 answers 22 of the 130 questions correctly, v3 9. Facts are still its weak point: it says the
+  capital of France is "ꯍ꯭ꯌꯥꯝ" and of China New York, and answers "Who am I?" as if asked about itself.
+  It also understands some ways of asking a question and not others: of seven everyday ways to ask
+  its name, it answers four correctly. ꯅꯍꯥꯛꯀꯤ ꯃꯤꯡ ꯀꯔꯤꯅꯣ? works; ꯅꯪꯒꯤ ꯃꯤꯡ ꯀꯩ ꯀꯧꯒꯦ? does not.
+  [`results/mayekqa_v4_q4.json`](../results/mayekqa_v4_q4.json),
+  [`results/app_mt_v4_q4_block.json`](../results/app_mt_v4_q4_block.json).
 
 ## Pipeline
 
