@@ -209,7 +209,7 @@ weak too. Run the way the apps run it, v3 scores chrF++ 25.8 English → Mayek a
 on FLORES+ sentences, and its outputs are complete, so the errors are in the words. v3's instruction
 data used 29,681 of the 114,898 BPCC human translation pairs.
 
-`sft_v4.jsonl` (128,874 rows, 1,288 of them in the `.val` file) keeps the v3 recipe and changes
+`sft_v4.jsonl` (128,880 rows, 1,288 of them in the `.val` file) keeps the v3 recipe and changes
 the data. It is trained from the same continued-pretraining checkpoint.
 
 | source | rows | license / terms | notes |
@@ -220,10 +220,10 @@ the data. It is trained from the same continued-pretraining checkpoint.
 | BPCC paragraphs (`bpcc_paragraph`) | 4,000 | CC-BY-4.0 / CC0 | 2-4 BPCC pairs joined into one text, both directions |
 | conversation answers translated (`chat_paragraph_mt`) | 4,000 | as the conversations below | whole multi-sentence answers from `chat_mni.jsonl.gz`, lists and line breaks kept, both directions |
 | GSM8K translated | 6,222 | MIT | as in v3 |
-| everyday conversations, Mayek (`chat_mni`) | 12,922 | Dolly CC-BY-SA-3.0, no_robots CC-BY-NC-4.0, OASST2 Apache-2.0 | `data_pipeline/chat/chat_mni.jsonl.gz`: short questions, explanations, advice and small talk, translated line by line with IndicTrans2 1B |
-| the same, "think in English" (`chat_pivot`) | 3,706 | as above | 30% of the single-turn conversations, in thinking mode: the `<think>` block restates the question and answer in English, then the Mayek answer follows. It lets the model reach what it knows in English. Half of these rows also carry the apps' `\boxed{}` instruction, because the step-by-step button adds it to every question; a question that is not maths is still answered in plain text |
+| everyday conversations, Mayek (`chat_mni`) | 12,926 | Dolly CC-BY-SA-3.0, no_robots CC-BY-NC-4.0, OASST2 Apache-2.0 | `data_pipeline/chat/chat_mni.jsonl.gz`: short questions, explanations, advice and small talk, translated line by line with IndicTrans2 1B |
+| the same, "think in English" (`chat_pivot`) | 3,707 | as above | 30% of the single-turn conversations, in thinking mode: the `<think>` block restates the question and answer in English, then the Mayek answer follows. It lets the model reach what it knows in English. Half of these rows also carry the apps' `\boxed{}` instruction, because the step-by-step button adds it to every question; a question that is not maths is still answered in plain text |
 | the same, English (`chat_en`) | 6,000 | as above | English originals, so English knowledge is kept |
-| question translation (`chat_qmt`) | 2,999 | as above | the conversation questions translated mni→en and en→mni |
+| question translation (`chat_qmt`) | 3,000 | as above | the conversation questions translated mni→en and en→mni |
 | seed conversations (`chat_seed`) | 1,165 | Apache-2.0 | `data_pipeline/chat_seed.py`: who the assistant is, what it cannot know (the user's name, today's date), small talk, Manipur, everyday facts; Mayek rows three times, English once |
 | Manipuri Wikipedia QA (`wiki_qa`) | 2,943 | CC-BY-SA-4.0 | `data_pipeline/chat/wiki_qa.jsonl.gz`: "what is / who is / tell me about X" answered with the opening sentences of 1,473 articles |
 | questions after an earlier exchange (`chat_history`) | 2,999 | as the two rows joined | a one-turn question from `chat_mni`, `chat_seed` or `wiki_qa`, asked after an earlier exchange on another topic from the same sources. The apps send the last exchange with every new message, and the reply has to answer the new question |
