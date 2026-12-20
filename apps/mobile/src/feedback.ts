@@ -9,8 +9,8 @@ import { scrub } from './scrub';
 
 export const MODEL_NAME = 'meiteilon-2b-v4';
 // The form's formResponse address and the entry of its one question. Not secret: the form is public.
-export const FORM = '';
-export const FIELD = '';
+export const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScDa2iFth7T2SAKNZBV5_mFpOqCzoidjCD3pxRMuLp4O3EPlw/formResponse';
+export const FIELD = 'entry.1625844112';
 
 export type Rating = 'up' | 'down' | null;
 export type Share = 'yes' | 'no' | null;          // null: not asked yet
