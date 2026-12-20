@@ -78,6 +78,9 @@ print(tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True))
   followed by the text.
 * **Math:** use `enable_thinking=True`; the model reasons step by step and puts the final answer in
   `\boxed{}`.
+* **Spelling:** block the token ids in [`tokenizer/misspelt_tokens.json`](tokenizer/misspelt_tokens.json)
+  (`bad_words_ids=[[t] for t in ids]` in `generate`, `logit_bias` in llama.cpp). They spell words with a
+  full consonant where a lonsum letter belongs, or ꯌ for ꯏ.
 * **Hardware:** 3.8 GB of weights in bf16. On a 4-core laptop CPU it writes about 6 tokens a
   second; any recent GPU makes it instant. On a GPU, `pip install flash-linear-attention causal-conv1d`
   speeds up the model's linear-attention layers.
@@ -141,8 +144,10 @@ The current chat model answers 5.7% of the general-knowledge and Manipur questio
 and often refuses with a line copied from its machine-translated training data. The next version of
 the instruction data removes those lines, adds everyday conversation, turns 16,237 more human
 translation pairs into translation instructions, and corrects the misspellings the model copied from
-it: a full consonant where a lonsum letter belongs, or ꯌ for ꯏ, in 27 of every 1,000 words it writes
-([docs/DETAILS.md](docs/DETAILS.md)).
+it: a full consonant where a lonsum letter belongs, or ꯌ for ꯏ, in 78 of every 1,000 words it writes.
+Blocking the 331 vocabulary tokens that spell such words
+([`tokenizer/misspelt_tokens.json`](tokenizer/misspelt_tokens.json)) brings the current model down to
+9 per 1,000 with no loss in accuracy ([docs/DETAILS.md](docs/DETAILS.md)).
 
 <sub>Open models we could run on Meitei Mayek: ManipuriGPT-135M-Base (nanskong),
 manipuri-qwen3b-ft (glarp), Sarvam-Translate and its Manipuri fine-tune (arindam77op), and
@@ -211,7 +216,7 @@ part is one Colab notebook: [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/may
 |---|---|
 | `mayek/` | Meitei Mayek text tools and the Bengali-script → Meitei Mayek transliterator |
 | `data_pipeline/` | corpus, translation and instruction data |
-| `tokenizer/` | vocabulary extension |
+| `tokenizer/` | vocabulary extension, and the misspelt-word tokens to block when generating |
 | `training/` | embedding alignment, continued pretraining, instruction tuning |
 | `bench/` | MayekBench |
 | `voice/` | the voice assistant |

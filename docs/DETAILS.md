@@ -65,22 +65,46 @@ The goal is an open, natively **Meetei Mayek** (ꯃꯤꯇꯩ ꯃꯌꯦꯛ) reaso
 * **The chat model misspells words the way its instruction data does.** It writes a full consonant
   where a lonsum letter belongs (ꯉꯃꯍꯜꯂꯤ for ꯉꯝꯍꯜꯂꯤ, ꯑꯗꯣꯃꯒꯤ for ꯑꯗꯣꯝꯒꯤ) or ꯌ for ꯏ (ꯑꯩꯈꯣꯌ for ꯑꯩꯈꯣꯏ). The
   word sounds nearly right, since a bare consonant is read with a short "a", but it is wrong.
-  `data_pipeline/spelling.py` counts a word as misspelt when it is rare in BPCC and turns into a
-  common BPCC word once those letters are swapped. Per 1,000 words:
+  `data_pipeline/spelling.py` counts a word as misspelt when swapping those letters gives a common
+  BPCC word that is at least 20 times as frequent as the word itself (BPCC has a few such errors as
+  well: ꯃꯈꯣꯌꯒꯤ 39 times, ꯃꯈꯣꯏꯒꯤ 3,441 times). ꯌ after ꯥ or ꯣ is also judged by its stem, because the
+  Alpaca set spells suffixes differently from BPCC (ꯃꯈꯣꯌꯅꯥ, where BPCC writes ꯃꯈꯣꯏꯅ); loanwords whose
+  ꯌ starts a syllable (ꯅꯥꯔꯥꯌꯅ) are left alone. Per 1,000 words:
 
   | text | misspelt |
   |---|---:|
-  | v3 chat model, MayekQA answers | 26.9 |
-  | machine-translated Alpaca (SFT v3) | 28.8 |
-  | natively written web Mayek (10% of pretraining) | 12-16 |
-  | transliterated text (46% of pretraining) | 0.3-3.5 |
-  | SMOL references | 1.5 |
-  | BPCC | 0.3 |
-  | IndicTrans2 conversations (SFT v4) | 0.2 |
+  | v3 chat model, MayekQA answers | 77.6 |
+  | machine-translated Alpaca (SFT v3) | 71.8 |
+  | natively written web Mayek (10% of pretraining) | 43.7 |
+  | transliterated text (46% of pretraining) | 5.0 |
+  | SMOL references | 3.3 |
+  | BPCC (held-out pairs) | 0.9 |
+  | IndicTrans2 conversations (SFT v4) | 0.3 |
+  | SFT v4, all answers after correction | 0.2 |
 
-  The model's rate and its mix of errors (ꯀ for ꯛ most often) match the Alpaca rows, so v4
-  corrects them (138,761 words) before training. Most of the words flagged in SMOL are real
+  The model's rate and the letters it gets wrong (ꯏ, then ꯛ and ꯝ) match the Alpaca rows, so v4
+  corrects them (315,308 words) before training. Most of the words flagged in SMOL are real
   misspellings too. MayekQA and `bench/app_mt.py` report the rate for each model.
+* **The apps' repetition penalty adds misspellings, and blocking the misspelt tokens removes most.**
+  The vocabulary has whole-word tokens for many misspellings (ꯃꯈꯣꯌꯒꯤ as well as ꯃꯈꯣꯏꯒꯤ) and pieces
+  that only misspelt words are built from (' ꯉꯃꯍ' + 'ꯜꯂꯤ'). A repetition penalty lowers the token the
+  model has just used, so when a word comes up again its misspelt twin, which carries no penalty, can
+  win. MayekQA answers of the released Q4_K_M, greedy, the apps' prompt:
+
+  | decoding | knowledge | behaviour | misspelt per 1,000 words | words with ꯌ for ꯏ | answers that loop |
+  |---|---:|---:|---:|---:|---:|
+  | repeat penalty 1.1 (the apps) | 5.7 | 20 | 77.6 | 245 | 17 |
+  | no penalty | 8.6 | 30 | 49.1 | 213 | 50 |
+  | repeat penalty 1.05 | 7.6 | 30 | 80.1 | 288 | 27 |
+  | DRY 0.8, no repeat penalty | 9.5 | 30 | 80.1 | 288 | 23 |
+  | repeat penalty 1.1, 331 tokens blocked (`tokenizer/misspelt_tokens.json`) | 7.6 | 20 | 8.6 | 13 | 17 |
+
+  A loop is a four-word sequence repeated three or more times; knowledge differences of a few points
+  are two or three questions. Without the penalty the model loops in 50 of 130 answers, so the
+  penalty stays. `data_pipeline/spelling.py --tokens` builds the list from the tokenizer, BPCC and
+  the Alpaca set: tokens that correctly spelt words do not use. llama.cpp, llama.rn and wllama take
+  it as `logit_bias`, transformers as `bad_words_ids`. v4 has the same vocabulary, so the list
+  applies to it unchanged.
 * **Translation in the apps is weak in content, not in form.** Run the way the apps run it (their
   instruction, Q4_K_M, greedy; `bench/app_mt.py`), v3 scores chrF++ 25.8 English → Mayek and 32.5
   Mayek → English on 100 FLORES+ sentences, close to its MayekBench scores, and 95-100% of its

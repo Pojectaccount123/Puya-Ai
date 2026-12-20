@@ -214,7 +214,7 @@ the data. It is trained from the same continued-pretraining checkpoint.
 
 | source | rows | license / terms | notes |
 |---|---:|---|---|
-| alpaca-meiteilon, filtered | 36,000 | CC-BY-NC-4.0 (Alpaca terms) | 4,983 rows dropped first: refusals and "as an AI" answers, OpenAI mentions, code, rhyme and haiku tasks, links, mostly-Latin rows; then sampled, and 138,761 misspelt words corrected (a full consonant written for a lonsum letter, or ꯌ for ꯏ: `data_pipeline/spelling.py`) |
+| alpaca-meiteilon, filtered | 36,000 | CC-BY-NC-4.0 (Alpaca terms) | 4,983 rows dropped first: refusals and "as an AI" answers, OpenAI mentions, code, rhyme and haiku tasks, links, mostly-Latin rows; then sampled, and 315,308 misspelt words corrected (a full consonant written for a lonsum letter, or ꯌ for ꯏ: `data_pipeline/spelling.py`) |
 | BPCC translation instructions | 29,681 | CC-BY-4.0 / CC0 | the v3 rows; each instruction is drawn from six wordings, the apps' own first (`MT_WORDINGS`) |
 | BPCC pairs v3 did not use (`bpcc_extra_mt`) | 16,237 | CC-BY-4.0 / CC0 | all unused pairs of the everyday set (short requests and questions, like those typed into the apps) and of ILCI; one direction each, spaces before punctuation removed |
 | BPCC paragraphs (`bpcc_paragraph`) | 4,000 | CC-BY-4.0 / CC0 | 2-4 BPCC pairs joined into one text, both directions |
