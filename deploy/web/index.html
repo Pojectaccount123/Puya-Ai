@@ -164,7 +164,17 @@
         <li><div><b>Voice</b><small>MeiteiLon TTS · 0.3 GB</small></div><span id="stTts">Not downloaded</span></li>
       </ul>
       <p class="note">The models download once and stay in this browser. Everything runs on this device: nothing
-        you type or say is sent anywhere.</p>
+        you type or say is sent anywhere, unless you turn on sharing below.</p>
+    </section>
+
+    <section>
+      <h3>Improve MeiteiLon</h3>
+      <label class="switch-row">
+        <span><b>Share your questions</b><small>Your chat questions, MeiteiLon's answers, and your 👍/👎 and
+          better answers help train the next MeiteiLon. Phone numbers and email addresses are removed first. No
+          name, account or device details are sent.</small></span>
+        <input type="checkbox" class="switch" id="shareToggle">
+      </label>
     </section>
 
     <section>
@@ -180,6 +190,21 @@
         <a href="https://github.com/chingkheinganba231005/Meitei-Mayek-LLM" target="_blank" rel="noopener">Code</a>
       </p>
     </section>
+  </div>
+</dialog>
+
+<dialog id="share" aria-labelledby="shareTitle">
+  <div class="sheet">
+    <div class="sheet-head"><h2 id="shareTitle">Share your questions to help improve MeiteiLon</h2></div>
+    <p>If you share, your chat questions, MeiteiLon's answers, and your 👍/👎 and better answers are sent to
+      the MeiteiLon team to train better models.</p>
+    <p>Only those are kept: never your name, phone number, account or device details. Phone numbers and email
+      addresses in the text are removed before anything is sent, but please don't type personal details.</p>
+    <p class="note">You can turn this off at any time in Settings.</p>
+    <div class="sheet-actions">
+      <button type="button" class="pill" id="shareNo">Don't share</button>
+      <button type="button" class="go" id="shareYes">Share</button>
+    </div>
   </div>
 </dialog>
 

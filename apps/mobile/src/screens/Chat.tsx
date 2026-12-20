@@ -1,14 +1,17 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { AppState, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { generate, stopBrain } from '../brain';
+import { flush, getSharing, now, setSharing, settle, type Answer, type Rating, type Share } from '../feedback';
 import { BOXED_INSTR, finalAnswer, type Message } from '../text';
+import { FixSheet, ShareSheet, Thumbs } from '../ui/Feedback';
 import { applyEdit } from '../ui/Keypad';
 import { Keyboard } from '../ui/Keyboard';
 import { BotTurn, Hello, Pill, SendButton, Suggestions, UserBubble } from '../ui/parts';
 import { base, C, FONT } from '../ui/theme';
 
-type Turn = { id: number; role: 'user' | 'bot'; text: string; final?: string | null; work?: string; workSeconds?: number; typing?: boolean };
+type Turn = { id: number; role: 'user' | 'bot'; text: string; final?: string | null; work?: string; workSeconds?: number; typing?: boolean;
+  rating?: Rating; thanks?: boolean };
 
 const EXAMPLES: [string, string, boolean][] = [
   ['ꯃꯍꯩ-ꯃꯁꯤꯡ ꯇꯝꯕ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?', 'Why is education important?', false],
@@ -30,12 +33,28 @@ export function Chat() {
   const [error, setError] = useState('');
   const history = useRef<Message[]>([]);       // answers only, never the working
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Feedback (src/feedback.ts): this conversation's answers, the open sheets, and a one-time note.
+  const answers = useRef(new Map<number, Answer>());
+  const [ask, setAsk] = useState<((s: Share) => void) | null>(null);
+  const [fixing, setFixing] = useState<number | null>(null);
+  const [notice, setNotice] = useState('');
+  const toldOff = useRef(false);
+  const all = () => [...answers.current.values()];
+
+  // Leaving the app or starting a new chat settles every answer; whatever waits from before goes now.
+  useEffect(() => {
+    flush();
+    const sub = AppState.addEventListener('change', st => { if (st !== 'active') settle(all(), true); });
+    return () => { sub.remove(); settle(all(), true); };
+  }, []);
 
   const update = (id: number, patch: Partial<Turn>) => setTurns(t => t.map(x => (x.id === id ? { ...x, ...patch } : x)));
 
   async function send(text: string, step: boolean) {
     text = text.trim();
     if (!text || busy) return;
+    settle(all(), true);                       // a new question settles the earlier answers
+    setNotice('');
     setInput(''); setSel({ start: 0, end: 0 }); setError(''); setKeys(false);
     const botId = nextId + 1;
     setTurns(t => [...t, { id: nextId, role: 'user', text }, { id: botId, role: 'bot', text: '', typing: true }]);
@@ -56,6 +75,8 @@ export function Chat() {
         },
       });
       const f = finalAnswer(answer, text);
+      const said = [f.text, f.answer].filter(Boolean).join('\n');
+      if (said) answers.current.set(botId, { question: text, answer: said, date: now(), rating: null, correction: null });
       update(botId, { work: step ? work : undefined, text: f.text || (f.answer ? '' : '…'), final: f.answer, typing: false,
         workSeconds: Math.max(1, Math.round(((workDone || Date.now()) - began) / 1000)) });
       if (!step && answer) history.current.push({ role: 'user', content: text }, { role: 'assistant', content: answer });
@@ -68,6 +89,35 @@ export function Chat() {
     }
   }
 
+  function askShare(): Promise<Share> {
+    return new Promise(done => setAsk(() => done));
+  }
+
+  async function rate(id: number, kind: 'up' | 'down') {
+    const a = answers.current.get(id);
+    if (!a) return;
+    a.rating = a.rating === kind ? null : kind;
+    update(id, { rating: a.rating });
+    let share = getSharing();
+    if (a.rating && share === null) share = await askShare();
+    if (a.rating === 'down' && share === 'yes' && !a.correction) { a.asking = true; setFixing(id); return; }
+    if (a.rating && share === 'no' && !toldOff.current) {
+      toldOff.current = true;
+      setNotice('Not sent: sharing is off. You can turn it on in Settings.');
+    }
+    settle(all());
+  }
+
+  function fixed(better: string | null) {
+    const a = fixing === null ? undefined : answers.current.get(fixing);
+    if (a) {
+      a.asking = false;
+      if (better) { a.correction = better; update(fixing!, { thanks: true }); }
+      settle(all());
+    }
+    setFixing(null);
+  }
+
   const empty = turns.length === 0;
   return (
     <View style={{ flex: 1 }}>
@@ -75,8 +125,10 @@ export function Chat() {
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardShouldPersistTaps="handled">
         {empty ? <Hello title="ꯈꯨꯔꯨꯝꯖꯔꯤ" sub="Ask anything in Meitei Mayek." mayek /> : turns.map(t => t.role === 'user'
           ? <UserBubble key={t.id} text={t.text} />
-          : <BotTurn key={t.id} text={t.text} final={t.final} work={t.work} workSeconds={t.workSeconds} typing={t.typing} />)}
+          : <BotTurn key={t.id} text={t.text} final={t.final} work={t.work} workSeconds={t.workSeconds} typing={t.typing}
+              footer={answers.current.has(t.id) ? <Thumbs rating={t.rating ?? null} thanks={t.thanks} onRate={r => rate(t.id, r)} /> : null} />)}
         {!!error && <Text style={[base.small, { color: C.red }]}>{error}</Text>}
+        {!!notice && <Text style={base.small}>{notice}</Text>}
       </ScrollView>
 
       {empty && (
@@ -104,6 +156,8 @@ export function Chat() {
           setSel({ start: r.cursor, end: r.cursor });
         }} />
       )}
+      <ShareSheet open={!!ask} onChoose={on => { setSharing(on); ask?.(getSharing()); setAsk(null); }} />
+      <FixSheet open={fixing !== null} question={fixing === null ? '' : answers.current.get(fixing)?.question ?? ''} onDone={fixed} />
     </View>
   );
 }

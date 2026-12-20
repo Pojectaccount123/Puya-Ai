@@ -3,6 +3,7 @@
 
 import { Brain, BOXED_INSTR, MODEL_BYTES, sentences, dropListMarker, finalAnswer } from "./llm.js";
 import { Recorder, toSamples } from "./stt/audio.js";
+import { flush, now, setSharing, settle, sharing } from "./feedback.js";
 
 const $ = id => document.getElementById(id);
 const MB = n => Math.round(n / 1048576).toLocaleString();
@@ -20,6 +21,8 @@ function el(tag, cls, text) {
 const ICON = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>',
+  up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H4V10h3Zm0 0 4.5-7.5a1.9 1.9 0 0 1 3.4 1.5L14 9h5.2a2 2 0 0 1 2 2.4l-1.6 7.6a2.5 2.5 0 0 1-2.4 2H7"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 14V3h3v11h-3Zm0 0-4.5 7.5a1.9 1.9 0 0 1-3.4-1.5L10 15H4.8a2 2 0 0 1-2-2.4L4.4 5a2.5 2.5 0 0 1 2.4-2H17"/></svg>',
 };
 
 // ---------------------------------------------------------------- toast
@@ -192,7 +195,7 @@ function refreshSettings() {
     s.classList.toggle("ok", have[k]);
   }
 }
-$("openSettings").onclick = () => { refreshSettings(); $("settings").showModal(); };
+$("openSettings").onclick = () => { refreshSettings(); refreshShare(); $("settings").showModal(); };
 $("closeSettings").onclick = () => $("settings").close();
 $("settings").addEventListener("click", e => { if (e.target === $("settings")) $("settings").close(); });
 
@@ -228,14 +231,15 @@ function buildKeypad(pad, target, numbers = false) {
     pad.append(b);
   }
 }
-document.querySelectorAll("[data-keys]").forEach(btn => btn.onclick = () => {
-  const target = $(btn.dataset.keys), pad = document.querySelector(`.keypad[data-for="${btn.dataset.keys}"]`);
+function toggleKeypad(btn, target, pad) {
   if (!pad.children.length) buildKeypad(pad, target);
   pad.hidden = !pad.hidden;
   btn.setAttribute("aria-pressed", String(!pad.hidden));
   target.inputMode = pad.hidden ? "text" : "none";
   target.focus({ preventScroll: true });
-});
+}
+document.querySelectorAll("[data-keys]").forEach(btn => btn.onclick = () =>
+  toggleKeypad(btn, $(btn.dataset.keys), document.querySelector(`.keypad[data-for="${btn.dataset.keys}"]`)));
 
 // ---------------------------------------------------------------- conversation pieces (chat and voice)
 function setEmpty(view, empty) { $(view).classList.toggle("is-empty", empty); }
@@ -304,7 +308,7 @@ function botTurn(thread) {
       if (streaming && answer) (last || body).append(el("span", "cur"));
       return { text, final };
     },
-    actions(copyText) {
+    actions(copyText, fb) {
       if (!copyText) return;
       const row = el("div", "msg-actions");
       const b = el("button", "icon-btn"); b.type = "button"; b.title = "Copy"; b.setAttribute("aria-label", "Copy");
@@ -314,6 +318,7 @@ function botTurn(thread) {
         catch { status("Copying is blocked in this browser.", true); }
       };
       row.append(b); t.append(row);
+      if (fb) feedbackButtons(t, row, fb);
     },
     fail(message) { thinking.remove(); body.replaceChildren(el("div", "reply muted", message)); },
   };
@@ -347,6 +352,7 @@ async function sendChat(text, think) {
   text = text.trim();
   if (!text || chatAbort) return;
   if (!(await needModel(["llm"]))) return;
+  settle(answered, true);                              // a new question settles the earlier answers
   input.value = ""; autosize();
   document.querySelector('.keypad[data-for="chatInput"]').hidden = true;
   setEmpty("chat", false);
@@ -371,7 +377,10 @@ async function sendChat(text, think) {
     if (steps) reply.working(steps, true);
     shown = reply.show(answer, text, false);
     if (!answer) reply.fail(chatAbort?.signal.aborted ? "Stopped." : "No answer. Try asking another way.");
-    reply.actions([shown.text, shown.final].filter(Boolean).join("\n"));
+    const said = [shown.text, shown.final].filter(Boolean).join("\n");
+    const fb = answer && said ? { question: text, answer: said, date: now(), rating: null, correction: null } : null;
+    if (fb) answered.push(fb);
+    reply.actions(said, fb);
     if (!think && answer) history.push({ role: "user", content: text }, { role: "assistant", content: answer });
     chatAbort = null; busy(false);
     chatScroll.follow();
@@ -386,11 +395,84 @@ function newConversation() {
     return;
   }
   chatAbort?.abort(); history.length = 0;
+  settle(answered, true); answered.length = 0;
   log.querySelectorAll(".turn").forEach(t => t.remove());
   setEmpty("chat", true);
   input.focus();
 }
 $("newChat").onclick = newConversation;
+
+// ---------------------------------------------------------------- feedback (feedback.js)
+const answered = [];        // this conversation's answers, for feedback
+let toldOff = false;
+
+function askShare() {
+  const d = $("share");
+  return new Promise(done => {
+    const pick = on => { setSharing(on); d.close(); };
+    $("shareYes").onclick = () => pick(true);
+    $("shareNo").onclick = () => pick(false);
+    d.onclose = () => { if (sharing() === null) setSharing(false); refreshShare(); done(); };
+    d.showModal();
+  });
+}
+
+function feedbackButtons(turn, row, fb) {
+  const btn = (kind, label) => {
+    const b = el("button", "icon-btn"); b.type = "button"; b.title = label;
+    b.setAttribute("aria-label", label); b.setAttribute("aria-pressed", "false"); b.innerHTML = ICON[kind];
+    b.onclick = () => rate(kind);
+    row.append(b);
+    return b;
+  };
+  const up = btn("up", "Good answer"), down = btn("down", "Bad answer");
+  let box = null;
+  const closeBox = () => { box?.remove(); box = null; fb.asking = false; };
+
+  async function rate(kind) {
+    fb.rating = fb.rating === kind ? null : kind;
+    up.setAttribute("aria-pressed", String(fb.rating === "up"));
+    down.setAttribute("aria-pressed", String(fb.rating === "down"));
+    if (fb.rating && sharing() === null) await askShare();
+    if (fb.rating === "down" && sharing() === "yes" && !fb.correction) { if (!box) openBox(); }
+    else closeBox();
+    if (fb.rating && sharing() === "no" && !toldOff) { toldOff = true; status("Not sent: sharing is off. You can turn it on in Settings."); }
+    settle(answered);
+  }
+
+  function openBox() {
+    fb.asking = true;
+    box = el("div", "fix");
+    const id = `fix${Math.random().toString(36).slice(2, 8)}`;
+    const label = el("label", null, "What should the answer be?"); label.htmlFor = id;
+    label.append(el("small", null, "Optional"));
+    const area = el("textarea", "mayek"); area.id = id; area.rows = 2; area.placeholder = "Type the better answer";
+    const tools = el("div", "fix-tools"), pad = el("div", "keypad"); pad.hidden = true;
+    const keys = el("button", "pill only"); keys.type = "button"; keys.title = "Meitei Mayek keyboard";
+    keys.setAttribute("aria-label", "Meitei Mayek keyboard"); keys.append(el("span", "mayek", "ꯀ"));
+    keys.onclick = () => toggleKeypad(keys, area, pad);
+    const skip = el("button", "link-btn", "Skip"); skip.type = "button";
+    const send = el("button", "go", "Send"); send.type = "button";
+    skip.onclick = () => { closeBox(); settle(answered); };
+    send.onclick = () => {
+      fb.correction = area.value.trim() || null;
+      closeBox();
+      if (fb.correction) turn.append(el("p", "thanks", "Thank you. This helps the next MeiteiLon."));
+      settle(answered);
+    };
+    tools.append(keys, el("span", "grow"), skip, send);
+    box.append(label, area, tools, pad);
+    turn.append(box);
+    area.focus({ preventScroll: true });
+    chatScroll.follow(true);
+  }
+}
+
+function refreshShare() { $("shareToggle").checked = sharing() === "yes"; }
+$("shareToggle").onchange = e => setSharing(e.target.checked);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") settle(answered, true); });
+refreshShare();
+flush();
 
 function suggestion(q, en, onclick) {
   const b = el("button", "sug"); b.type = "button";

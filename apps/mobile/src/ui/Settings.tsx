@@ -1,8 +1,9 @@
 // Everything that is not the conversation: voice, the models on this phone, and about.
 
 import type { ReactNode } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { setSharing, useSharing } from '../feedback';
 import { gigabytes, packBytes, type Pack } from '../models';
 import { lastExit } from '../native';
 import { C } from './theme';
@@ -19,6 +20,7 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
   have: Record<Pack, boolean>; onRemove: (p: Pack) => void;
 }) {
   const exitLine = open ? lastExit(false) : '';
+  const sharing = useSharing() === 'yes';
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} transparent={false}>
       <SafeAreaProvider>
@@ -50,7 +52,20 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
                 : <Text style={s.modelSub}>Not downloaded</Text>}
             </View>
           ))}
-          <Text style={s.note}>Everything runs on this phone. Nothing you type or say leaves it.</Text>
+          <Text style={s.note}>Everything runs on this phone. Nothing you type or say leaves it, unless you turn on sharing below.</Text>
+
+          <View style={s.rule} />
+          <Text style={s.h3}>IMPROVE MEITEILON</Text>
+          <View style={s.model}>
+            <View style={{ flex: 1, paddingRight: 14 }}>
+              <Text style={s.modelName}>Share your questions</Text>
+              <Text style={[s.note, { marginTop: 3 }]}>Your chat questions, MeiteiLon's answers, and your 👍/👎 and better answers
+                help train the next MeiteiLon. Phone numbers and email addresses are removed first. No name, account or
+                device details are sent.</Text>
+            </View>
+            <Switch value={sharing} onValueChange={setSharing} trackColor={{ false: '#D9D3C9', true: C.red }} thumbColor="#FFFFFF"
+              accessibilityLabel="Share your questions to help improve MeiteiLon" />
+          </View>
 
           <View style={s.rule} />
           <Text style={s.h3}>ABOUT</Text>
@@ -71,7 +86,7 @@ export function Settings({ open, onClose, voice, setVoice, have, onRemove }: {
 
 // On Android the sheet fills the screen, status bar included, and a modal does not always report that
 // inset: keep the content below the status bar either way.
-function Sheet({ children }: { children: ReactNode }) {
+export function Sheet({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const top = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
   return <View style={[s.sheet, { paddingTop: 18 + top, paddingBottom: insets.bottom }]}>{children}</View>;

@@ -1,0 +1,6 @@
+Timestamp,item
+20/12/2026 10:00:01,"{""question"": ""ꯍꯦꯜꯂꯣ 9862123456"", ""answer"": ""ꯍꯥꯌ"", ""rating"": null, ""correction"": null, ""model"": ""meiteilon-2b-v4"", ""date"": ""2026-12-20T10:00:00Z""}"
+20/12/2026 10:00:02,spam
+20/12/2026 10:00:03,"{""question"": ""ꯑꯃꯨꯛ"", ""answer"": ""ꯍꯥꯌ"", ""rating"": ""up"", ""correction"": null, ""model"": ""meiteilon-2b-v4"", ""date"": ""2026-12-20T10:00:02Z""}"
+20/12/2026 10:00:04,"{""question"": ""ꯍꯦꯜꯂꯣ 9862123456"", ""answer"": ""ꯍꯥꯌ"", ""rating"": ""down"", ""correction"": ""ꯑꯇꯣꯞꯄ"", ""model"": ""meiteilon-2b-v4"", ""date"": ""2026-12-20T10:00:00Z""}"
+20/12/2026 10:00:05,"{""question"": ""ꯍꯦꯜꯂꯣ 9862123456"", ""answer"": ""ꯍꯥꯌ"", ""rating"": null, ""correction"": null, ""model"": ""gpt-4"", ""date"": ""2026-12-20T10:00:00Z""}"

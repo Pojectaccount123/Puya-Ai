@@ -27,7 +27,8 @@ Meitei Mayek.
 
 Everything runs in your browser, on your own device: MeiteiLon-2B (Q4_K_M GGUF) on llama.cpp compiled
 to WebAssembly ([wllama](https://github.com/ngxson/wllama)), speech recognition (MeiteiLon STT) and
-speech synthesis (MeiteiLon TTS) on ONNX Runtime Web. Nothing you type or say is sent anywhere. The
+speech synthesis (MeiteiLon TTS) on ONNX Runtime Web. Nothing you type or say is sent anywhere, unless you
+choose to share chat questions and 👍/👎 feedback to help improve MeiteiLon (off unless you turn it on). The
 models download once (1.3 GB for chat, 1.4 GB more for voice) and stay in the browser for next time. A recent Chrome or Edge on a computer with 8 GB of memory or more works best; WebGPU makes it
 faster where available.
 

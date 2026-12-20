@@ -1,0 +1,20 @@
+[
+  ["ꯃꯍꯩ-ꯃꯁꯤꯡ ꯇꯝꯕ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?", "ꯃꯍꯩ-ꯃꯁꯤꯡ ꯇꯝꯕ ꯑꯁꯤ ꯃꯔꯨ ꯑꯣꯏꯕ ꯃꯔꯝꯗꯤ ꯀꯔꯤꯅꯣ?"],
+  ["ꯂꯦꯄꯇꯣꯞ ꯑꯃꯒꯤ ꯃꯃꯜ ꯑꯁꯤ ꯗꯣꯂꯔ 1000ꯅꯤ꯫ ꯆꯥꯗ 20ꯒꯤ ꯔꯤꯀꯥꯎꯟ꯭ꯇ", "ꯂꯦꯄꯇꯣꯞ ꯑꯃꯒꯤ ꯃꯃꯜ ꯑꯁꯤ ꯗꯣꯂꯔ 1000ꯅꯤ꯫ ꯆꯥꯗ 20ꯒꯤ ꯔꯤꯀꯥꯎꯟ꯭ꯇ"],
+  ["call 9862123456 now", "call [number] now"],
+  ["ꯐꯣꯟ +91 98621 23456 ꯗ", "ꯐꯣꯟ [number] ꯗ"],
+  ["ꯐꯣꯟ ꯹꯸꯶꯲꯱꯲꯳꯴꯵꯶", "ꯐꯣꯟ [number]"],
+  ["office 0385-2451234", "office [number]"],
+  ["aadhaar 1234 5678 9012", "aadhaar [number]"],
+  ["between 2024 2025", "between 2024 2025"],
+  ["sum of 20 30 40", "sum of 20 30 40"],
+  ["1,000,000 people", "1,000,000 people"],
+  ["mail me at tomba.singh@gmail.com please", "mail me at [email] please"],
+  ["follow @tomba_s on insta", "follow [handle] on insta"],
+  ["My name is Tomba Singh and I", "My name is [name] and I"],
+  ["hi, my name is tomba.", "hi, my name is [name]."],
+  ["ꯑꯩꯒꯤ ꯃꯤꯡꯗꯤ ꯇꯣꯝꯕꯅꯤ꯫", "ꯑꯩꯒꯤ ꯃꯤꯡꯗꯤ [name]꯫"],
+  ["ꯑꯩꯒꯤ ꯃꯤꯡ ꯑꯁꯤ ꯇꯣꯝꯕ ꯅꯤ", "ꯑꯩꯒꯤ ꯃꯤꯡ ꯑꯁꯤ [name] ꯅꯤ"],
+  ["ꯑꯩꯕꯨ ꯇꯣꯝꯕ ꯍꯥꯌꯅ ꯀꯧꯏ", "ꯑꯩꯕꯨ [name] ꯍꯥꯌꯅ ꯀꯧꯏ"],
+  ["eigi mingdi tomba ni", "eigi mingdi [name] ni"]
+]
