@@ -210,7 +210,10 @@ on FLORES+ sentences, and its outputs are complete, so the errors are in the wor
 data used 29,681 of the 114,898 BPCC human translation pairs.
 
 `sft_v4.jsonl` (128,880 rows, 1,288 of them in the `.val` file) keeps the v3 recipe and changes
-the data. It is trained from the same continued-pretraining checkpoint.
+the data. It is trained from the same continued-pretraining checkpoint. The counts below are for the data
+v4 was trained on. `data_pipeline/chat_seed.py` has changed since, for the next model: informal
+"you" is now spelt ꯅꯪ as BPCC spells it (ꯅꯪꯒꯤ, ꯅꯪꯕꯨ, ꯅꯪꯅ), and there are two more ways to ask the
+assistant's name.
 
 | source | rows | license / terms | notes |
 |---|---:|---|---|
