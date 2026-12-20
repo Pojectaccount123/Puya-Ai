@@ -3,7 +3,8 @@
 The MeiteiLon app runs everything on the phone: MeiteiLon-2B for chat and translation, and the
 speech recogniser and voice for the voice assistant. The models are downloaded once inside the app
 (1.3 GB for chat, 2.6 GB with voice). After that no internet is needed, and your questions,
-recordings and answers stay on the phone.
+recordings and answers stay on the phone, unless you choose to share chat questions and 👍/👎 feedback
+to help improve MeiteiLon (off unless you turn it on; see [deploy/feedback](../../deploy/feedback)).
 
 | | |
 |---|---|
@@ -12,6 +13,7 @@ recordings and answers stay on the phone.
 | Voice | MeiteiLon TTS, four ONNX graphs on ONNX Runtime, 16 decoder steps |
 | Keyboard | Meitei Mayek letters, or Manipuri typed in English letters with spelling suggestions above the keys ([Romanised Manipuri to Meitei Mayek](https://github.com/chingkheinganba231005/Romanised-Manipuri-to-Meitei.-Mayek), ranked by a 38,750-word list from `scripts/build_word_list.py`) |
 | Voice tab | Assistant (spoken answers can be switched off), Speech to text, and Text to speech on their own |
+| Feedback | 👍/👎 on chat answers and an optional better answer, sent only if you choose to share ([deploy/feedback](../../deploy/feedback)) |
 | Native code | `modules/meiteilon-native`: ONNX Runtime sessions, microphone (16 kHz mono) and speaker, in Kotlin and Swift |
 | Privacy | ONNX Runtime's usage telemetry is switched off on both platforms |
 

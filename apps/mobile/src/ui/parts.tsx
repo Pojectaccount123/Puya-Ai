@@ -1,6 +1,6 @@
 // Small pieces shared by the chat, translation and voice screens.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { base, C, FONT } from './theme';
 
@@ -82,8 +82,8 @@ function Thinking() {
 }
 
 // A reply from MeiteiLon: name, "Thinking…" until the first words, an optional worked solution, the answer.
-export function BotTurn({ text, final, work, workSeconds, typing }: {
-  text: string; final?: string | null; work?: string; workSeconds?: number; typing?: boolean;
+export function BotTurn({ text, final, work, workSeconds, typing, footer }: {
+  text: string; final?: string | null; work?: string; workSeconds?: number; typing?: boolean; footer?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const working = typing && !text && !final;
@@ -113,6 +113,7 @@ export function BotTurn({ text, final, work, workSeconds, typing }: {
           <Text style={s.finalVal} selectable>{final}</Text>
         </View>
       )}
+      {!typing && footer}
     </View>
   );
 }
