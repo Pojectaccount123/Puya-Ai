@@ -224,6 +224,7 @@ part is one Colab notebook: [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/may
 | `voice/` | the voice assistant |
 | `deploy/` | the web app (in-browser, and as a Docker server) |
 | `apps/mobile/` | the iPhone and Android app (chat, translation and voice on the phone) |
+| `apps/assistant/` | MeiteiLon Assistant for Android: Google Gemini answers, with MeiteiLon speech recognition and voice on the phone |
 | `trackb/` | small Meitei Mayek models trained from scratch on a CPU |
 | `notebooks/` | the GPU pipeline as one Colab notebook |
 

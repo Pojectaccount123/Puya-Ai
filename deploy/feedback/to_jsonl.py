@@ -10,6 +10,10 @@ Comma-separated values), then:
 Each line is {"question", "answer", "rating", "correction", "model", "date"}. Rows that are not feedback
 items are dropped, personal details are removed again (scrub.py), and when an answer was sent more than
 once (its rating changed) only the last one is kept.
+
+Reports from MeiteiLon Assistant (model "meiteilon-assistant-...") hold Google Gemini answers. They go to
+a separate file (--reports, default assistant_reports.jsonl), are never uploaded, and are only for checking
+what was reported: Gemini's terms don't allow training other models on its answers.
 """
 import argparse
 import csv
@@ -24,6 +28,7 @@ from scrub import scrub  # noqa: E402
 DATASET = "Chingkheinganba/meiteilon-feedback"
 LIMITS = {"question": 4000, "answer": 8000, "correction": 4000}
 MODEL = re.compile(r"^meiteilon-[a-z0-9.\-]{1,40}$")
+ASSISTANT = "meiteilon-assistant-"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?Z)?$")
 
 
@@ -75,17 +80,34 @@ def convert(csv_path):
     return list(kept.values()), dropped
 
 
+def split(items):
+    """MeiteiLon's own feedback, and MeiteiLon Assistant's reports of Gemini answers."""
+    own = [i for i in items if not i["model"].startswith(ASSISTANT)]
+    reports = [i for i in items if i["model"].startswith(ASSISTANT)]
+    return own, reports
+
+
+def write(path, items):
+    with open(path, "w", encoding="utf-8") as f:
+        for it in items:
+            f.write(json.dumps(it, ensure_ascii=False) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("csv", help="responses downloaded from the form or its Sheet")
     ap.add_argument("-o", "--out", default="feedback.jsonl")
+    ap.add_argument("--reports", default="assistant_reports.jsonl",
+                    help="where MeiteiLon Assistant's reports of Gemini answers go (never uploaded)")
     ap.add_argument("--push", action="store_true", help=f"also upload to the private dataset {DATASET}")
     args = ap.parse_args()
     items, dropped = convert(args.csv)
-    with open(args.out, "w", encoding="utf-8") as f:
-        for it in items:
-            f.write(json.dumps(it, ensure_ascii=False) + "\n")
+    items, reports = split(items)
+    write(args.out, items)
     print(f"{len(items)} items to {args.out}; {dropped} rows were not feedback items")
+    if reports:
+        write(args.reports, reports)
+        print(f"{len(reports)} MeiteiLon Assistant reports to {args.reports} (not for training, not uploaded)")
     if args.push:
         from huggingface_hub import HfApi
         HfApi().upload_file(path_or_fileobj=args.out, path_in_repo="data/feedback.jsonl", repo_id=DATASET,

@@ -19,7 +19,7 @@ def test_server(text, want):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-@pytest.mark.parametrize("module", ["deploy/web/scrub.js", "apps/mobile/src/scrub.ts"])
+@pytest.mark.parametrize("module", ["deploy/web/scrub.js", "apps/mobile/src/scrub.ts", "apps/assistant/src/scrub.ts"])
 def test_apps(module):
     script = (f"const {{ scrub }} = await import({json.dumps(str(ROOT / module))});"
               f"const cases = {json.dumps(CASES, ensure_ascii=False)};"

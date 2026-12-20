@@ -1,0 +1,146 @@
+name: MeiteiLon Assistant
+
+# Two Android builds of apps/assistant:
+#  - a test APK, to install directly: it answers with an App Check debug token typed into its Settings;
+#  - the Google Play bundle (AAB): App Check with Play Integrity, signed with the upload key from the
+#    repository secrets UPLOAD_KEYSTORE_BASE64 and UPLOAD_KEYSTORE_PASSWORD (skipped without them).
+# Both need apps/assistant/google-services.json from the Firebase console.
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/assistant/**', '.github/workflows/assistant.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: assistant-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [test, play]
+    defaults:
+      run:
+        working-directory: apps/assistant
+    env:
+      EXPO_PUBLIC_APP_VARIANT: ${{ matrix.variant == 'test' && 'test' || 'release' }}
+      VERSION_CODE: ${{ github.run_number }}
+      HAVE_UPLOAD_KEY: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' && secrets.UPLOAD_KEYSTORE_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check what this build needs
+        id: go
+        run: |
+          if [ ! -f google-services.json ]; then
+            echo "::warning::apps/assistant/google-services.json is missing (download it from the Firebase console). Nothing was built."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ matrix.variant }}" = play ] && [ "$HAVE_UPLOAD_KEY" != true ]; then
+            echo "::warning::The upload key secrets are not set, so the Google Play bundle was not built."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.go.outputs.build == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/assistant/package-lock.json
+      - if: steps.go.outputs.build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - if: steps.go.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.go.outputs.build == 'true'
+        run: npm ci
+      - if: steps.go.outputs.build == 'true'
+        run: npx tsc --noEmit
+      - if: steps.go.outputs.build == 'true'
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the test APK (arm64)
+        if: steps.go.outputs.build == 'true' && matrix.variant == 'test'
+        working-directory: apps/assistant/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+      # Sign with all three schemes (v1 JAR, v2, v3): some phone makers' installers still expect v1.
+      - name: Sign the test APK
+        if: steps.go.outputs.build == 'true' && matrix.variant == 'test'
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android \
+            --ks-key-alias androiddebugkey --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out MeiteiLon-Assistant-test.apk android/app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --verbose --min-sdk-version 18 MeiteiLon-Assistant-test.apk | tee verify.txt
+          grep -q "v1 scheme (JAR signing): true" verify.txt
+          grep -q "v2 scheme (APK Signature Scheme v2): true" verify.txt
+          "$BT/aapt2" dump badging MeiteiLon-Assistant-test.apk | grep -E "^package:|sdkVersion|targetSdkVersion|application-label:|native-code"
+
+      - name: Build the Google Play bundle
+        if: steps.go.outputs.build == 'true' && matrix.variant == 'play'
+        working-directory: apps/assistant/android
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+      # Gradle signs the release with the debug key, which Google Play refuses: replace that signature
+      # with the upload key's.
+      - name: Sign the bundle with the upload key
+        if: steps.go.outputs.build == 'true' && matrix.variant == 'play'
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          cp android/app/build/outputs/bundle/release/app-release.aab MeiteiLon-Assistant.aab
+          zip -q -d MeiteiLon-Assistant.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF' || true
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass:env UPLOAD_KEYSTORE_PASSWORD MeiteiLon-Assistant.aab upload
+          jarsigner -verify -strict MeiteiLon-Assistant.aab
+          keytool -printcert -jarfile MeiteiLon-Assistant.aab | grep -E "Owner|SHA256"
+          rm -f "$RUNNER_TEMP/upload.jks"
+
+      # Google Play needs native code built for 16 KB memory pages (Android 15 and later phones).
+      - name: Check native libraries for 16 KB pages
+        if: steps.go.outputs.build == 'true'
+        run: |
+          python3 - <<'EOF'
+          import glob, struct, sys, zipfile
+          path = (glob.glob("MeiteiLon-Assistant-test.apk") + glob.glob("MeiteiLon-Assistant.aab"))[0]
+          bad = []
+          with zipfile.ZipFile(path) as z:
+              for name in z.namelist():
+                  if not name.endswith(".so") or "arm64-v8a" not in name:
+                      continue
+                  b = z.read(name)
+                  phoff, = struct.unpack_from("<Q", b, 0x20)
+                  phentsize, phnum = struct.unpack_from("<HH", b, 0x36)
+                  aligns = [struct.unpack_from("<Q", b, phoff + i * phentsize + 48)[0]
+                            for i in range(phnum) if struct.unpack_from("<I", b, phoff + i * phentsize)[0] == 1]
+                  ok = min(aligns) >= 16384
+                  print(f"{'ok ' if ok else 'BAD'} {min(aligns):>6}  {name}")
+                  if not ok:
+                      bad.append(name)
+          sys.exit(f"Not 16 KB aligned: {bad}" if bad else 0)
+          EOF
+
+      # archive: false publishes the file itself, so a phone can install it without unzipping
+      - if: steps.go.outputs.build == 'true' && matrix.variant == 'test'
+        uses: actions/upload-artifact@v7
+        with:
+          path: apps/assistant/MeiteiLon-Assistant-test.apk
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+      - if: steps.go.outputs.build == 'true' && matrix.variant == 'play'
+        uses: actions/upload-artifact@v7
+        with:
+          path: apps/assistant/MeiteiLon-Assistant.aab
+          archive: false
+          retention-days: 30
+          if-no-files-found: error

@@ -36,5 +36,9 @@ python deploy/feedback/to_jsonl.py responses.csv -o feedback.jsonl          # ad
 
 `to_jsonl.py` drops rows that are not feedback items, removes personal details again and keeps the last
 copy of each answer. `--push` uploads the file to the private dataset `Chingkheinganba/meiteilon-feedback`.
+MeiteiLon Assistant's **Report** button uses the same form; its items have the model
+`meiteilon-assistant-<gemini model>` and hold Google Gemini answers. `to_jsonl.py` writes them to
+`assistant_reports.jsonl` instead and never uploads them: they are for checking reports, not for training
+(Gemini's terms don't allow training other models on its answers).
 Other personal details typed into a question cannot be removed automatically: check rows before training
 on them, and keep the responses and the dataset private.

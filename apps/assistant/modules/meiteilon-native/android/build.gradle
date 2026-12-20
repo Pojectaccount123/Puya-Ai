@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'ai.meiteilon.nativeaudio'
+version = '0.1.0'
+
+android {
+  namespace "ai.meiteilon.nativeaudio"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // ONNX Runtime (Java API) for the speech recogniser and the voice
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.30.0'
+  implementation 'androidx.core:core-ktx:1.13.1'
+}
