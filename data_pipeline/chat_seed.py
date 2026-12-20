@@ -304,15 +304,16 @@ GENERAL = [
 SETS = (("identity", IDENTITY), ("who_am_i", WHO_AM_I), ("limits", LIMITS), ("smalltalk", SMALLTALK),
         ("manipur", MANIPUR), ("general", GENERAL))
 
-# questions as people type them in Meetei Mayek (informal ꯅꯉ, ꯀꯅꯥꯅꯣ, ꯃꯤꯡ, native greetings), keyed by the
+# questions as people type them in Meetei Mayek (informal ꯅꯪ, ꯀꯅꯥꯅꯣ, ꯃꯤꯡ, native greetings), keyed by the
 # first English question of a group; the machine translation does not produce these forms
 NATIVE_Q = {
-    "Who are you?": ["ꯅꯍꯥꯛ ꯀꯅꯥꯅꯣ?", "ꯅꯉ ꯀꯅꯥꯅꯣ?", "ꯅꯍꯥꯛꯀꯤ ꯃꯤꯡ ꯀꯔꯤꯅꯣ?", "ꯅꯉꯒꯤ ꯃꯤꯡ ꯀꯔꯤꯅꯣ?", "ꯅꯍꯥꯛ ꯀꯅꯥꯅꯣ"],
-    "Who made you?": ["ꯅꯍꯥꯛꯄꯨ ꯀꯅꯥꯅ ꯁꯦꯝꯈꯤꯕꯅꯣ?", "ꯅꯉꯕꯨ ꯀꯅꯥꯅ ꯁꯥꯈꯤꯕꯅꯣ?"],
-    "What languages can you speak?": ["ꯅꯍꯥꯛꯅ ꯃꯤꯇꯩꯂꯣꯟ ꯉꯥꯡꯕ ꯉꯝꯕ꯭ꯔꯥ?", "ꯅꯉꯅ ꯃꯤꯇꯩꯂꯣꯟ ꯈꯪꯕ꯭ꯔꯥ?"],
+    "Who are you?": ["ꯅꯍꯥꯛ ꯀꯅꯥꯅꯣ?", "ꯅꯪ ꯀꯅꯥꯅꯣ?", "ꯅꯍꯥꯛꯀꯤ ꯃꯤꯡ ꯀꯔꯤꯅꯣ?", "ꯅꯪꯒꯤ ꯃꯤꯡ ꯀꯔꯤꯅꯣ?", "ꯅꯍꯥꯛ ꯀꯅꯥꯅꯣ",
+                     "ꯅꯪꯒꯤ ꯃꯤꯡ ꯀꯩ ꯀꯧꯒꯦ?", "ꯅꯪꯅꯤ ꯃꯤꯡ ꯀꯔꯤ ꯀꯧꯕꯒꯦ?"],
+    "Who made you?": ["ꯅꯍꯥꯛꯄꯨ ꯀꯅꯥꯅ ꯁꯦꯝꯈꯤꯕꯅꯣ?", "ꯅꯪꯕꯨ ꯀꯅꯥꯅ ꯁꯥꯈꯤꯕꯅꯣ?"],
+    "What languages can you speak?": ["ꯅꯍꯥꯛꯅ ꯃꯤꯇꯩꯂꯣꯟ ꯉꯥꯡꯕ ꯉꯝꯕ꯭ꯔꯥ?", "ꯅꯪꯅ ꯃꯤꯇꯩꯂꯣꯟ ꯈꯪꯕ꯭ꯔꯥ?"],
     "Who am I?": ["ꯑꯩ ꯀꯅꯥꯅꯣ?", "ꯑꯩꯒꯤ ꯃꯤꯡ ꯀꯔꯤꯅꯣ?", "ꯑꯩꯕꯨ ꯈꯪꯕ꯭ꯔꯥ?"],
     "Hello": ["ꯈꯨꯔꯨꯝꯖꯔꯤ", "ꯈꯨꯔꯨꯝꯖꯔꯤ!", "ꯍꯥꯏ"],
-    "How are you?": ["ꯅꯍꯥꯛ ꯀꯔꯝꯅ ꯂꯩꯔꯤꯕꯒꯦ?", "ꯅꯉ ꯀꯔꯝꯅ ꯂꯩꯔꯤ?", "ꯐꯖꯔꯤꯕ꯭ꯔꯥ?"],
+    "How are you?": ["ꯅꯍꯥꯛ ꯀꯔꯝꯅ ꯂꯩꯔꯤꯕꯒꯦ?", "ꯅꯪ ꯀꯔꯝꯅ ꯂꯩꯔꯤ?", "ꯐꯖꯔꯤꯕ꯭ꯔꯥ?"],
     "Thank you": ["ꯊꯥꯒꯠꯆꯔꯤ", "ꯌꯥꯝꯅ ꯊꯥꯒꯠꯆꯔꯤ"],
     "Where is Manipur?": ["ꯃꯅꯤꯄꯨꯔ ꯀꯗꯥꯏꯗ ꯂꯩꯕꯒꯦ?", "ꯃꯅꯤꯄꯨꯔ ꯀꯗꯥꯏꯗ ꯂꯩꯔꯤꯕꯅꯣ?"],
     "What is the capital of Manipur?": ["ꯃꯅꯤꯄꯨꯔꯒꯤ ꯔꯥꯖꯙꯥꯅꯤ ꯀꯔꯤꯅꯣ?", "ꯃꯅꯤꯄꯨꯔꯒꯤ ꯀꯣꯅꯨꯡ ꯀꯗꯥꯏꯅꯣ?"],

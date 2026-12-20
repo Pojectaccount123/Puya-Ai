@@ -140,14 +140,14 @@ reasoning.
 
 **Everyday questions.** MayekQA has 130 short questions typed the way people use a chat box, such as
 "Where is Manipur?" or "Who painted the Mona Lisa?" ([`bench/mayekqa.jsonl`](bench/mayekqa.jsonl)).
-The current chat model answers 5.7% of the general-knowledge and Manipur questions correctly,
-and often refuses with a line copied from its machine-translated training data. The next version of
-the instruction data removes those lines, adds everyday conversation, turns 16,237 more human
-translation pairs into translation instructions, and corrects the misspellings the model copied from
-it: a full consonant where a lonsum letter belongs, or ꯌ for ꯏ, in 78 of every 1,000 words it writes.
-Blocking the 331 vocabulary tokens that spell such words
-([`tokenizer/misspelt_tokens.json`](tokenizer/misspelt_tokens.json)) brings the current model down to
-9 per 1,000 with no loss in accuracy ([docs/DETAILS.md](docs/DETAILS.md)).
+The first chat model, v3, answered 5.7% of the general-knowledge and Manipur questions correctly and
+often refused with a line copied from its machine-translated training data. v4, the model in the apps,
+was trained from the same base model on new instruction data: everyday conversation, 16,237 more human
+translation pairs, no refusal lines, and corrected spelling. It answers 11.4%, passes 70% of the
+behaviour checks (who are you, greetings) against v3's 20%, never refuses, and writes no misspelt words,
+where v3 wrote 78 in every 1,000. It also translates better in all six directions of the apps' test,
+for example chrF++ 26.0 and 33.4 on FLORES+ sentences against v3's 25.8 and 32.5. The tables above are
+for v3 ([docs/DETAILS.md](docs/DETAILS.md)).
 
 <sub>Open models we could run on Meitei Mayek: ManipuriGPT-135M-Base (nanskong),
 manipuri-qwen3b-ft (glarp), Sarvam-Translate and its Manipuri fine-tune (arindam77op), and
@@ -184,8 +184,9 @@ the same 16,384 rows. English, code and every other language tokenize exactly as
    them without disturbing what it already knows.
 4. **Continued pretraining.** All weights, 200 million tokens: Meitei Mayek, translations, and
    English and math replayed so general knowledge is kept.
-5. **Instruction tuning.** 88,000 examples: instructions and answers in Meitei Mayek, translation in
-   both directions, and math word problems with worked solutions.
+5. **Instruction tuning.** 127,592 examples for v4 (88,000 for v3): everyday conversation, instructions
+   and answers in Meitei Mayek, translation in both directions, and math word problems with worked
+   solutions.
 
 Training took about ten hours on one A100 80 GB. Everything else (corpus, tokenizer,
 transliterator, benchmark, a 27M-parameter model trained from scratch) runs on a CPU. The whole GPU
@@ -196,7 +197,8 @@ part is one Colab notebook: [`notebooks/mayek_gpu_pipeline.ipynb`](notebooks/may
 
 | | Hugging Face |
 |---|---|
-| MeiteiLon-2B, chat | [`Chingkheinganba/qwen3.5-2b-mayek16k-sft`](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-sft) |
+| MeiteiLon-2B v4, chat, app files (GGUF) | [`Chingkheinganba/meiteilon-2b-gguf`](https://huggingface.co/Chingkheinganba/meiteilon-2b-gguf) |
+| MeiteiLon-2B v3, chat | [`Chingkheinganba/qwen3.5-2b-mayek16k-sft`](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-sft) |
 | MeiteiLon-2B-Base | [`Chingkheinganba/qwen3.5-2b-mayek16k-cpt`](https://huggingface.co/Chingkheinganba/qwen3.5-2b-mayek16k-cpt) |
 | MeiteiLon STT | [`Chingkheinganba/meiteilon-stt`](https://huggingface.co/Chingkheinganba/meiteilon-stt) |
 | MeiteiLon TTS | [`Chingkheinganba/meiteilon-tts-web`](https://huggingface.co/Chingkheinganba/meiteilon-tts-web) |

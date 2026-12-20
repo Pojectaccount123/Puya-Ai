@@ -23,7 +23,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from bench.mayekqa import complete_hf, complete_llamacpp  # noqa: E402
+from bench.mayekqa import BLOCK, complete_hf, complete_llamacpp, load_block  # noqa: E402
 from mayek import script as S  # noqa: E402
 from training.chat_format import render_prompt  # noqa: E402
 
@@ -82,6 +82,8 @@ def main():
     ap.add_argument("--n-par", type=int, default=40)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--repeat-penalty", type=float, default=1.1, help="the apps use 1.1")
+    ap.add_argument("--block", nargs="?", const=BLOCK, default=None,
+                    help="block the misspelt-word tokens like the apps (default list: tokenizer/misspelt_tokens.json)")
     a = ap.parse_args()
 
     sets = test_sets(a.n_sent, a.n_par)
@@ -90,9 +92,9 @@ def main():
     prompts = [app_prompt(r[src], src, tgt) for _, src, tgt, r in jobs]
     t0 = time.time()
     if a.backend == "hf":
-        hyps = complete_hf(prompts, a.model, MAX_NEW, a.batch, a.adapter, a.repeat_penalty)
+        hyps = complete_hf(prompts, a.model, MAX_NEW, a.batch, a.adapter, a.repeat_penalty, load_block(a.block))
     else:
-        hyps = complete_llamacpp(prompts, a.url, MAX_NEW, a.repeat_penalty)
+        hyps = complete_llamacpp(prompts, a.url, MAX_NEW, a.repeat_penalty, load_block(a.block))
     from bench.mayekqa import misspelt
     from data_pipeline.spelling import default_speller
     speller = default_speller()
@@ -106,7 +108,8 @@ def main():
                 report[key].update(misspelt(speller, [hyps[i] for i in k]))
             samples[key] = [{"src": jobs[i][3][src], "out": hyps[i], "ref": jobs[i][3][tgt]} for i in k[:3]]
     name = a.name or a.model or a.url
-    out = {"model": name, "repeat_penalty": a.repeat_penalty, "seconds": round(time.time() - t0), "scores": report, "samples": samples}
+    out = {"model": name, "repeat_penalty": a.repeat_penalty, "blocked_tokens": len(load_block(a.block) or []),
+           "seconds": round(time.time() - t0), "scores": report, "samples": samples}
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

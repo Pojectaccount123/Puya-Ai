@@ -17,7 +17,8 @@ Two steps, because IndicTrans2 needs transformers 4.x and Qwen3.5 needs a newer 
   python -m bench.mayekqa generate --backend hf --model CKPT --out answers.jsonl
   python -m bench.mayekqa generate --backend llamacpp --url http://127.0.0.1:8080 --out answers.jsonl
   it2env/bin/python -m bench.mayekqa score answers_old.jsonl answers_new.jsonl --out results/mayekqa.json
-Generation copies the web app: no system prompt, thinking off, greedy, repetition penalty 1.1.
+Generation copies the web app: no system prompt, thinking off, greedy, repetition penalty 1.1. With --block,
+it also blocks the misspelt-word tokens of tokenizer/misspelt_tokens.json, as the apps do.
 """
 from __future__ import annotations
 
@@ -34,6 +35,12 @@ from training.chat_format import IM_END, render_prompt  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 ITEMS = os.path.join(HERE, "mayekqa.jsonl")
 STOPS = [IM_END, "<|endoftext|>"]
+BLOCK = os.path.join(os.path.dirname(HERE), "tokenizer", "misspelt_tokens.json")
+
+
+def load_block(path: str | None) -> list[int] | None:
+    """Token ids the apps never let the model write (data_pipeline/spelling.py builds the list)."""
+    return json.load(open(path, encoding="utf-8"))["token_ids"] if path else None
 
 
 def load_items(path: str = ITEMS) -> list[dict]:
@@ -51,7 +58,8 @@ def clean(text: str) -> str:
 
 
 # ----------------------------------------------------------------------------- generation
-def complete_llamacpp(prompts: list[str], url: str, max_new: int, repeat_penalty: float = 1.1) -> list[str]:
+def complete_llamacpp(prompts: list[str], url: str, max_new: int, repeat_penalty: float = 1.1,
+                      block: list[int] | None = None) -> list[str]:
     """Greedy completions from a llama.cpp server, one prompt at a time (as the apps run it)."""
     import urllib.request
 
@@ -59,6 +67,8 @@ def complete_llamacpp(prompts: list[str], url: str, max_new: int, repeat_penalty
     for i, p in enumerate(prompts):
         body = {"prompt": p, "n_predict": max_new, "temperature": 0, "repeat_penalty": repeat_penalty,
                 "stop": STOPS, "cache_prompt": False}
+        if block:
+            body["logit_bias"] = [[t, False] for t in block]
         req = urllib.request.Request(url.rstrip("/") + "/completion", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
         out.append(clean(json.loads(urllib.request.urlopen(req, timeout=600).read())["content"]))
@@ -68,7 +78,7 @@ def complete_llamacpp(prompts: list[str], url: str, max_new: int, repeat_penalty
 
 
 def complete_hf(prompts: list[str], model: str, max_new: int, batch: int, adapter: str | None = None,
-                repetition_penalty: float = 1.1) -> list[str]:
+                repetition_penalty: float = 1.1, block: list[int] | None = None) -> list[str]:
     """Greedy completions from a transformers checkpoint, batched with left padding."""
     import torch
 
@@ -87,19 +97,21 @@ def complete_hf(prompts: list[str], model: str, max_new: int, batch: int, adapte
         enc = tok([prompts[j] for j in idx], return_tensors="pt", padding=True, add_special_tokens=False).to(device)
         with torch.no_grad(), torch.autocast(device_type=device, dtype=torch.bfloat16):
             g = lm.model.generate(**enc, max_new_tokens=max_new, do_sample=False, repetition_penalty=repetition_penalty,
-                                  pad_token_id=tok.pad_token_id, stop_strings=STOPS, tokenizer=tok)
+                                  pad_token_id=tok.pad_token_id, stop_strings=STOPS, tokenizer=tok,
+                                  bad_words_ids=[[t] for t in block] if block else None)
         for j, row in zip(idx, g[:, enc["input_ids"].shape[1]:]):
             out[j] = clean(tok.decode(row, skip_special_tokens=False))
         print(f"  {min(i + batch, len(prompts))}/{len(prompts)}", flush=True)
     return out
 
 
-def gen_llamacpp(items, url: str, max_new: int) -> list[str]:
-    return complete_llamacpp([prompt(x["q_mni"]) for x in items], url, max_new)
+def gen_llamacpp(items, url: str, max_new: int, block: list[int] | None = None) -> list[str]:
+    return complete_llamacpp([prompt(x["q_mni"]) for x in items], url, max_new, block=block)
 
 
-def gen_hf(items, model: str, max_new: int, batch: int, adapter: str | None = None) -> list[str]:
-    return complete_hf([prompt(x["q_mni"]) for x in items], model, max_new, batch, adapter)
+def gen_hf(items, model: str, max_new: int, batch: int, adapter: str | None = None,
+           block: list[int] | None = None) -> list[str]:
+    return complete_hf([prompt(x["q_mni"]) for x in items], model, max_new, batch, adapter, block=block)
 
 
 # ----------------------------------------------------------------------------- scoring
@@ -224,6 +236,8 @@ def main():
     g.add_argument("--max-new", type=int, default=300)
     g.add_argument("--batch", type=int, default=8)
     g.add_argument("--items", default=ITEMS)
+    g.add_argument("--block", nargs="?", const=BLOCK, default=None,
+                   help="block the misspelt-word tokens like the apps (default list: tokenizer/misspelt_tokens.json)")
     s = sub.add_parser("score")
     s.add_argument("answers", nargs="+")
     s.add_argument("--out", default=None, help="write the summary (JSON); per-item rows go next to each answers file")
@@ -235,9 +249,9 @@ def main():
     if a.cmd == "generate":
         t0 = time.time()
         if a.backend == "hf":
-            answers = gen_hf(items, a.model, a.max_new, a.batch, a.adapter)
+            answers = gen_hf(items, a.model, a.max_new, a.batch, a.adapter, load_block(a.block))
         else:
-            answers = gen_llamacpp(items, a.url, a.max_new)
+            answers = gen_llamacpp(items, a.url, a.max_new, load_block(a.block))
         name = a.name or a.model or a.url
         with open(a.out, "w", encoding="utf-8") as f:
             for x, ans in zip(items, answers):
